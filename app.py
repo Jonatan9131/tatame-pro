@@ -9,6 +9,9 @@ from datetime import datetime, date, timedelta
 
 st.set_page_config(page_title="Tatame Pro", page_icon="🥋", layout="centered")
 
+# Código mestre que você entrega para o Professor que comprar/assinar o aplicativo
+CODIGO_LIBERACAO_SAAS = "TATAME2026"
+
 st.markdown("""
 <style>
     .stApp { background-color: #0E1117; color: #FFFFFF; }
@@ -80,11 +83,11 @@ DIAS_SEMANA = [
 DIAS_CURTOS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 GRADE_PADRAO = [
-    {"id": 1, "dia_semana": 0, "horario": "19:30", "turma": "Iniciante / Intermediário"},
-    {"id": 2, "dia_semana": 2, "horario": "19:30", "turma": "Iniciante / Intermediário"},
-    {"id": 3, "dia_semana": 3, "horario": "19:30", "turma": "Iniciante / Intermediário"},
-    {"id": 4, "dia_semana": 3, "horario": "20:30", "turma": "No-Gi (Sem Kimono)"},
-    {"id": 5, "dia_semana": 4, "horario": "19:30", "turma": "Todos os Níveis"}
+    {"id": 1, "academia_id": "ESC_1", "dia_semana": 0, "horario": "19:30", "turma": "Iniciante / Intermediário"},
+    {"id": 2, "academia_id": "ESC_1", "dia_semana": 2, "horario": "19:30", "turma": "Iniciante / Intermediário"},
+    {"id": 3, "academia_id": "ESC_1", "dia_semana": 3, "horario": "19:30", "turma": "Iniciante / Intermediário"},
+    {"id": 4, "academia_id": "ESC_1", "dia_semana": 3, "horario": "20:30", "turma": "No-Gi (Sem Kimono)"},
+    {"id": 5, "academia_id": "ESC_1", "dia_semana": 4, "horario": "19:30", "turma": "Todos os Níveis"}
 ]
 
 def limpar_cpf(cpf_str):
@@ -134,15 +137,20 @@ def carregar_dados():
     if os.path.exists(DB_FILE):
         with open(DB_FILE, "r", encoding="utf-8") as f:
             dados = json.load(f)
-            if "notificacoes" not in dados:
-                dados["notificacoes"] = []
-            if "alertas_prof" not in dados:
-                dados["alertas_prof"] = []
-            if "grade_semanal" not in dados:
-                dados["grade_semanal"] = GRADE_PADRAO.copy()
-            dados["config"].setdefault("link_app", "https://tatamepro.streamlit.app")
-            dados["config"].setdefault("email_remetente", "")
-            dados["config"].setdefault("senha_app_gmail", "")
+            if "academias" not in dados:
+                nome_antigo = dados.get("config", {}).get("nome_escola", "TREVUS MARTIAL ARTS")
+                dados["academias"] = {
+                    "ESC_1": {
+                        "nome_escola": nome_antigo,
+                        "link_app": dados.get("config", {}).get("link_app", "https://tatamepro.streamlit.app"),
+                        "email_remetente": dados.get("config", {}).get("email_remetente", ""),
+                        "senha_app_gmail": dados.get("config", {}).get("senha_app_gmail", "")
+                    }
+                }
+            for lista_nome in ["usuarios", "grade_semanal", "treinos", "checkins", "historico", "mural", "notificacoes", "alertas_prof"]:
+                dados.setdefault(lista_nome, [])
+                for item in dados[lista_nome]:
+                    item.setdefault("academia_id", "ESC_1")
             for u in dados["usuarios"]:
                 u.setdefault("cpf", "00000000000" if u["perfil"] == "Professor" else f"1111111111{u['id']}")
                 u.setdefault("senha", "admin" if u["perfil"] == "Professor" else "123456")
@@ -152,28 +160,30 @@ def carregar_dados():
             return dados
     
     dados_iniciais = {
-        "config": {
-            "nome_escola": "TREVUS MARTIAL ARTS",
-            "link_app": "https://tatamepro.streamlit.app",
-            "email_remetente": "",
-            "senha_app_gmail": ""
+        "academias": {
+            "ESC_1": {
+                "nome_escola": "TREVUS MARTIAL ARTS",
+                "link_app": "https://tatamepro.streamlit.app",
+                "email_remetente": "",
+                "senha_app_gmail": ""
+            }
         },
         "usuarios": [
-            {"id": 1, "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "admin", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia"},
-            {"id": 2, "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "123456", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 0, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia"},
-            {"id": 3, "nome": "Diego Moura", "cpf": "22222222222", "senha": "123456", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia"},
-            {"id": 4, "nome": "Katlin Silva", "cpf": "33333333333", "senha": "123456", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente"}
+            {"id": 1, "academia_id": "ESC_1", "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "admin", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia"},
+            {"id": 2, "academia_id": "ESC_1", "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "123456", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 0, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia"},
+            {"id": 3, "academia_id": "ESC_1", "nome": "Diego Moura", "cpf": "22222222222", "senha": "123456", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia"},
+            {"id": 4, "academia_id": "ESC_1", "nome": "Katlin Silva", "cpf": "33333333333", "senha": "123456", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente"}
         ],
         "grade_semanal": GRADE_PADRAO.copy(),
         "treinos": [],
         "checkins": [],
         "historico": [
-            {"usuario_id": 2, "data": "01/06/2026", "conquista": "Faixa Branca - 1º Grau", "obs": "Parabéns você subiu de nível!"},
-            {"usuario_id": 2, "data": "17/09/2026", "conquista": "Faixa Branca - 2º Grau", "obs": "Evolução constante na guarda."},
-            {"usuario_id": 3, "data": "10/08/2026", "conquista": "Faixa Azul - 3º Grau", "obs": "Excelente desempenho."}
+            {"usuario_id": 2, "academia_id": "ESC_1", "data": "01/06/2026", "conquista": "Faixa Branca - 1º Grau", "obs": "Parabéns você subiu de nível!"},
+            {"usuario_id": 2, "academia_id": "ESC_1", "data": "17/09/2026", "conquista": "Faixa Branca - 2º Grau", "obs": "Evolução constante na guarda."},
+            {"usuario_id": 3, "academia_id": "ESC_1", "data": "10/08/2026", "conquista": "Faixa Azul - 3º Grau", "obs": "Excelente desempenho."}
         ],
         "mural": [
-            {"data": "26/11/2026", "titulo": "🥋 Seminário de Passagem de Guarda", "texto": "Neste sábado às 10h teremos seminário aberto para todas as faixas. Não falte!"}
+            {"academia_id": "ESC_1", "data": "26/11/2026", "titulo": "🥋 Seminário de Passagem de Guarda", "texto": "Neste sábado às 10h teremos seminário aberto para todas as faixas. Não falte!"}
         ],
         "notificacoes": [],
         "alertas_prof": []
@@ -197,13 +207,13 @@ CORES_FAIXA = {
 
 TURMAS_OPCOES = ["Iniciante / Intermediário", "Todos os Níveis", "No-Gi (Sem Kimono)", "Infantil", "Competição", "Treinão Geral"]
 
-def obter_aulas_da_data(data_obj):
+def obter_aulas_da_data(data_obj, acad_id):
     dia_sem = data_obj.weekday()
     data_str = str(data_obj)
     lista = []
     
     for g in dados.get("grade_semanal", []):
-        if g["dia_semana"] == dia_sem:
+        if g.get("academia_id") == acad_id and g["dia_semana"] == dia_sem:
             lista.append({
                 "chave_unica": f"sem_{g['id']}_{data_str}",
                 "origem": "semanal",
@@ -214,7 +224,7 @@ def obter_aulas_da_data(data_obj):
             })
             
     for t in dados.get("treinos", []):
-        if t["data"] == data_str:
+        if t.get("academia_id") == acad_id and t["data"] == data_str:
             lista.append({
                 "chave_unica": f"avulso_{t['id']}",
                 "origem": "avulso",
@@ -226,50 +236,119 @@ def obter_aulas_da_data(data_obj):
             
     return sorted(lista, key=lambda x: x["horario"])
 
-# --- TELA DE LOGIN (CPF + SENHA) ---
+# --- TELA DE ACESSO: LOGIN OU PRIMEIRO CADASTRO DE NOVA ACADEMIA (PROFESSOR) ---
 if "usuario_logado" not in st.session_state:
     st.session_state.usuario_logado = None
 
 if st.session_state.usuario_logado is None:
-    st.title(f"🥋 {dados['config']['nome_escola']}")
-    st.subheader("Entrar no Aplicativo")
+    st.title("🥋 Tatame Pro")
+    st.caption("Sistema de Gestão para Academias de Jiu-Jitsu")
     
-    with st.form("form_login"):
-        cpf_digitado = st.text_input("CPF (somente números ou com pontos)", placeholder="Ex: 000.000.000-00")
-        senha_digitada = st.text_input("Senha", type="password", placeholder="Digite sua senha")
-        entrar = st.form_submit_button("Acessar Conta", type="primary", use_container_width=True)
-        
-        if entrar:
-            cpf_limpo = limpar_cpf(cpf_digitado)
-            user_encontrado = next(
-                (u for u in dados["usuarios"] if limpar_cpf(u.get("cpf", "")) == cpf_limpo and u.get("senha") == senha_digitada),
-                None
-            )
-            if user_encontrado:
-                st.session_state.usuario_logado = user_encontrado["id"]
-                st.rerun()
-            else:
-                st.error("CPF ou senha incorretos. Verifique os dados informados pelo seu professor.")
-                
-    with st.expander("ℹ️ Dados de Teste Inicial (Clique para ver)"):
-        st.write("**Professor:** CPF `00000000000` | Senha `admin`")
-        st.write("**Aluno (Jonatan):** CPF `11111111111` | Senha `123456`")
+    tab_entrar, tab_nova_academia = st.tabs(["🔑 Já tenho conta (Entrar)", "🏛️ Sou Professor (Criar Academia)"])
+    
+    with tab_entrar:
+        with st.form("form_login"):
+            cpf_digitado = st.text_input("CPF (somente números ou com pontos)", placeholder="Ex: 000.000.000-00")
+            senha_digitada = st.text_input("Senha", type="password", placeholder="Digite sua senha")
+            entrar = st.form_submit_button("Acessar Conta", type="primary", use_container_width=True)
+            
+            if entrar:
+                cpf_limpo = limpar_cpf(cpf_digitado)
+                user_encontrado = next(
+                    (u for u in dados["usuarios"] if limpar_cpf(u.get("cpf", "")) == cpf_limpo and u.get("senha") == senha_digitada),
+                    None
+                )
+                if user_encontrado:
+                    st.session_state.usuario_logado = user_encontrado["id"]
+                    st.rerun()
+                else:
+                    st.error("CPF ou senha incorretos. Se você é aluno, peça seu cadastro ao seu Professor.")
+                    
+        with st.expander("ℹ️ Dados de Teste Inicial (Clique para ver)"):
+            st.write("**Professor (Trevus):** CPF `00000000000` | Senha `admin`")
+            st.write("**Aluno (Jonatan):** CPF `11111111111` | Senha `123456`")
+            st.write("**Código de Ativação p/ Nova Academia:** `TATAME2026`")
+
+    with tab_nova_academia:
+        st.subheader("Cadastrar Nova Academia")
+        st.info("Crie o espaço exclusivo da sua equipe. Nenhuma outra academia terá acesso aos seus alunos ou dados.")
+        with st.form("form_criar_academia"):
+            p_escola = st.text_input("Nome da Sua Academia / Equipe *", placeholder="Ex: Gracie Barra Centro")
+            p_nome = st.text_input("Seu Nome Completo (Professor Responsável) *", placeholder="Ex: Mestre Rodrigo")
+            col_p1, col_p2 = st.columns(2)
+            p_cpf = col_p1.text_input("Seu CPF (será seu login) *", placeholder="000.000.000-00")
+            p_email = col_p2.text_input("Seu E-mail *", placeholder="professor@email.com")
+            
+            col_p3, col_p4, col_p5 = st.columns(3)
+            p_graus = col_p3.number_input("Seus Graus na Faixa Preta", 0, 6, 0)
+            p_senha = col_p4.text_input("Crie sua Senha *", type="password")
+            p_codigo = col_p5.text_input("Código de Liberação *", type="password", help="Código fornecido pelo criador do app")
+            
+            if st.form_submit_button("Criar Minha Academia e Entrar", type="primary", use_container_width=True):
+                cpf_p_limpo = limpar_cpf(p_cpf)
+                if p_codigo.strip() != CODIGO_LIBERACAO_SAAS:
+                    st.error("Código de liberação inválido. Solicite o código de ativação ao administrador.")
+                elif not p_escola.strip() or not p_nome.strip() or not cpf_p_limpo or len(p_senha.strip()) < 4:
+                    st.error("Preencha todos os campos obrigatórios (senha com mínimo 4 caracteres).")
+                elif any(limpar_cpf(u.get("cpf", "")) == cpf_p_limpo for u in dados["usuarios"]):
+                    st.error("Este CPF já está cadastrado no sistema.")
+                else:
+                    novo_acad_id = f"ESC_{len(dados['academias']) + 1}"
+                    dados["academias"][novo_acad_id] = {
+                        "nome_escola": p_escola.strip().upper(),
+                        "link_app": "https://tatamepro.streamlit.app",
+                        "email_remetente": "",
+                        "senha_app_gmail": ""
+                    }
+                    novo_prof_id = max([u["id"] for u in dados["usuarios"]], default=0) + 1
+                    dados["usuarios"].append({
+                        "id": novo_prof_id,
+                        "academia_id": novo_acad_id,
+                        "nome": p_nome.strip(),
+                        "cpf": cpf_p_limpo,
+                        "senha": p_senha.strip(),
+                        "senha_temporaria": False,
+                        "email": p_email.strip(),
+                        "perfil": "Professor",
+                        "faixa": "Preta",
+                        "graus": p_graus,
+                        "aulas_faixa": 0,
+                        "aulas_grau": 0,
+                        "meta_grau": 0,
+                        "aulas_mes": 0,
+                        "idade": 35,
+                        "categoria": "Adulto",
+                        "mensalidade": "Em dia"
+                    })
+                    dados["mural"].append({
+                        "academia_id": novo_acad_id,
+                        "data": datetime.now().strftime("%d/%m/%Y"),
+                        "titulo": f"🥋 Bem-vindos à {p_escola.strip().upper()}!",
+                        "texto": "Acompanhe aqui os avisos, horários de treino e sua evolução rumo à próxima graduação. Oss!"
+                    })
+                    salvar_dados(dados)
+                    st.session_state.usuario_logado = novo_prof_id
+                    st.rerun()
     st.stop()
 
+# --- USUÁRIO AUTENTICADO E ISOLAMENTO DA ACADEMIA ---
 usuario = next((u for u in dados["usuarios"] if u["id"] == st.session_state.usuario_logado), None)
 if not usuario:
     st.session_state.usuario_logado = None
     st.rerun()
 
+acad_id = usuario.get("academia_id", "ESC_1")
+academia_atual = dados["academias"].get(acad_id, {"nome_escola": "ACADEMIA BJJ", "link_app": "https://tatamepro.streamlit.app"})
+
 is_prof = usuario["perfil"] == "Professor"
-professor_principal = next((u for u in dados["usuarios"] if u["perfil"] == "Professor"), None)
+professor_principal = next((u for u in dados["usuarios"] if u["perfil"] == "Professor" and u.get("academia_id") == acad_id), None)
 
 # --- CABEÇALHO FIXO ---
 col_head1, col_head2 = st.columns([3, 1])
 with col_head1:
     badge = "🛡️ PROFESSOR / ADMIN" if is_prof else "🥋 ALUNO"
     st.markdown(f"### {usuario['nome']}")
-    st.caption(f"🏛️ **{dados['config']['nome_escola']}** | `{badge}`")
+    st.caption(f"🏛️ **{academia_atual['nome_escola']}** | `{badge}`")
 with col_head2:
     if st.button("Sair"):
         st.session_state.usuario_logado = None
@@ -279,15 +358,16 @@ with col_head2:
 if usuario.get("senha_temporaria", False):
     st.warning("🔐 **Aviso de Segurança:** Você está usando uma **senha temporária** criada pelo Professor. Recomendamos alterar sua senha agora na aba **Início > Alterar Minha Senha** para proteger sua conta.")
 
-# --- ALERTAS NO PAINEL DO PROFESSOR ---
-if is_prof and dados["alertas_prof"]:
-    for idx_a, alerta in enumerate(list(dados["alertas_prof"])):
-        aluno_meta = next((u for u in dados["usuarios"] if u["id"] == alerta["usuario_id"]), None)
+# --- ALERTAS NO PAINEL DO PROFESSOR (APENAS ALUNOS DA ACADEMIA DELE) ---
+if is_prof:
+    alertas_da_escola = [a for a in dados["alertas_prof"] if a.get("academia_id") == acad_id]
+    for idx_a, alerta in enumerate(alertas_da_escola):
+        aluno_meta = next((u for u in dados["usuarios"] if u["id"] == alerta["usuario_id"] and u.get("academia_id") == acad_id), None)
         if aluno_meta:
             with st.container(border=True):
                 st.warning(f"🔔 **META DE AULAS CONCLUÍDA!** O aluno **{aluno_meta['nome']}** completou **{aluno_meta['aulas_grau']} de {aluno_meta['meta_grau']} aulas** definidas para graduar. Deseja graduar agora?")
                 col_al1, col_al2 = st.columns(2)
-                if col_al1.button(f"✅ Sim, Graduar (+1 Grau)", key=f"grad_sim_{idx_a}", type="primary"):
+                if col_al1.button(f"✅ Sim, Graduar (+1 Grau)", key=f"grad_sim_{alerta['usuario_id']}_{idx_a}", type="primary"):
                     hoje_str = datetime.now().strftime("%d/%m/%Y")
                     if aluno_meta["graus"] < 4:
                         aluno_meta["graus"] += 1
@@ -305,21 +385,23 @@ if is_prof and dados["alertas_prof"]:
                     
                     dados["historico"].append({
                         "usuario_id": aluno_meta["id"],
+                        "academia_id": acad_id,
                         "data": hoje_str,
                         "conquista": conquista,
                         "obs": "Graduação aprovada após conclusão da meta de aulas!"
                     })
                     dados["notificacoes"].append({
                         "usuario_id": aluno_meta["id"],
+                        "academia_id": acad_id,
                         "data": hoje_str,
                         "mensagem": f"Parabéns! O Professor aprovou sua graduação: {conquista}!",
                         "lida": False
                     })
-                    dados["alertas_prof"].pop(idx_a)
+                    dados["alertas_prof"] = [a for a in dados["alertas_prof"] if not (a["usuario_id"] == aluno_meta["id"] and a.get("academia_id") == acad_id)]
                     salvar_dados(dados)
                     st.rerun()
-                if col_al2.button("❌ Não graduar agora", key=f"grad_nao_{idx_a}"):
-                    dados["alertas_prof"].pop(idx_a)
+                if col_al2.button("❌ Não graduar agora", key=f"grad_nao_{alerta['usuario_id']}_{idx_a}"):
+                    dados["alertas_prof"] = [a for a in dados["alertas_prof"] if not (a["usuario_id"] == aluno_meta["id"] and a.get("academia_id") == acad_id)]
                     salvar_dados(dados)
                     st.rerun()
 
@@ -368,19 +450,19 @@ with aba_inicio:
         st.subheader("⚙️ Painel Administrativo do Professor")
         
         with st.expander("🏛️ Configurar Escola, Link do App e Disparo de E-mail"):
-            novo_nome = st.text_input("Nome da Academia:", value=dados["config"]["nome_escola"])
-            novo_link = st.text_input("Link Público do Aplicativo (para enviar aos alunos):", value=dados["config"].get("link_app", "https://tatamepro.streamlit.app"))
+            novo_nome = st.text_input("Nome da Academia:", value=academia_atual["nome_escola"])
+            novo_link = st.text_input("Link Público do Aplicativo (para enviar aos alunos):", value=academia_atual.get("link_app", "https://tatamepro.streamlit.app"))
             st.markdown("---")
             st.caption("📧 **Configuração opcional de envio automático por Gmail** (Use uma Senha de App do Google):")
             col_em1, col_em2 = st.columns(2)
-            em_rem = col_em1.text_input("E-mail Gmail da Academia", value=dados["config"].get("email_remetente", ""))
-            em_pass = col_em2.text_input("Senha de App do Gmail", value=dados["config"].get("senha_app_gmail", ""), type="password")
+            em_rem = col_em1.text_input("E-mail Gmail da Academia", value=academia_atual.get("email_remetente", ""))
+            em_pass = col_em2.text_input("Senha de App do Gmail", value=academia_atual.get("senha_app_gmail", ""), type="password")
             
             if st.button("Salvar Configurações da Escola"):
-                dados["config"]["nome_escola"] = novo_nome
-                dados["config"]["link_app"] = novo_link.strip()
-                dados["config"]["email_remetente"] = em_rem.strip()
-                dados["config"]["senha_app_gmail"] = em_pass.strip()
+                academia_atual["nome_escola"] = novo_nome
+                academia_atual["link_app"] = novo_link.strip()
+                academia_atual["email_remetente"] = em_rem.strip()
+                academia_atual["senha_app_gmail"] = em_pass.strip()
                 salvar_dados(dados)
                 st.success("Configurações atualizadas!")
                 st.rerun()
@@ -412,9 +494,10 @@ with aba_inicio:
                     elif any(limpar_cpf(u.get("cpf", "")) == cpf_limpo for u in dados["usuarios"]):
                         st.error("Já existe um usuário cadastrado com este CPF!")
                     else:
-                        novo_id = max([u["id"] for u in dados["usuarios"]]) + 1
+                        novo_id = max([u["id"] for u in dados["usuarios"]], default=0) + 1
                         dados["usuarios"].append({
                             "id": novo_id,
+                            "academia_id": acad_id,
                             "nome": n_nome.strip(),
                             "cpf": cpf_limpo,
                             "senha": n_senha_temp.strip(),
@@ -433,6 +516,7 @@ with aba_inicio:
                         })
                         dados["historico"].append({
                             "usuario_id": novo_id,
+                            "academia_id": acad_id,
                             "data": datetime.now().strftime("%d/%m/%Y"),
                             "conquista": f"Cadastro Inicial: Faixa {n_faixa} ({n_grau} graus)",
                             "obs": "Bem-vindo à equipe!"
@@ -440,95 +524,99 @@ with aba_inicio:
                         if n_meta > 0 and n_aulas_feitas >= n_meta:
                             dados["alertas_prof"].append({
                                 "usuario_id": novo_id,
+                                "academia_id": acad_id,
                                 "data": datetime.now().strftime("%d/%m/%Y")
                             })
                         salvar_dados(dados)
                         
-                        # Tenta enviar o e-mail de convite automaticamente
                         enviado, msg_email = enviar_email_convite(
                             n_email.strip(),
                             n_nome.strip(),
                             cpf_limpo,
                             n_senha_temp.strip(),
-                            dados["config"]["nome_escola"],
-                            dados["config"].get("link_app", ""),
-                            dados["config"].get("email_remetente", ""),
-                            dados["config"].get("senha_app_gmail", "")
+                            academia_atual["nome_escola"],
+                            academia_atual.get("link_app", ""),
+                            academia_atual.get("email_remetente", ""),
+                            academia_atual.get("senha_app_gmail", "")
                         )
                         
-                        st.success(f"✅ Aluno **{n_nome}** cadastrado com sucesso!")
+                        st.success(f"✅ Aluno **{n_nome}** cadastrado na sua academia!")
                         if enviado:
                             st.info(f"📧 {msg_email} para **{n_email}**")
                         else:
                             st.warning(f"ℹ️ {msg_email} — Copie o convite abaixo para mandar no WhatsApp do aluno:")
-                            st.code(f"🥋 Bem-vindo à {dados['config']['nome_escola']}!\nAcesse o app: {dados['config'].get('link_app', '')}\nCPF: {cpf_limpo}\nSenha temporária: {n_senha_temp.strip()}\n(Troque sua senha ao entrar por segurança)")
+                            st.code(f"🥋 Bem-vindo à {academia_atual['nome_escola']}!\nAcesse o app: {academia_atual.get('link_app', '')}\nCPF: {cpf_limpo}\nSenha temporária: {n_senha_temp.strip()}\n(Troque sua senha ao entrar por segurança)")
 
         with st.expander("👥 Definir Aulas por Aluno, Graduar e Mensalidades"):
-            for u in dados["usuarios"]:
-                if u["perfil"] == "Aluno":
-                    aulas_feitas_grau = u.get("aulas_grau", 0)
-                    meta_ind = u.get("meta_grau", 0)
-                    
-                    if meta_ind == 0:
-                        status_meta_txt = f"<span class='badge-negativo'>⚠️ Meta não definida | Saldo: -{aulas_feitas_grau} aulas</span>"
+            alunos_da_escola = [u for u in dados["usuarios"] if u["perfil"] == "Aluno" and u.get("academia_id") == acad_id]
+            if not alunos_da_escola:
+                st.info("Nenhum aluno cadastrado na sua academia ainda.")
+            for u in alunos_da_escola:
+                aulas_feitas_grau = u.get("aulas_grau", 0)
+                meta_ind = u.get("meta_grau", 0)
+                
+                if meta_ind == 0:
+                    status_meta_txt = f"<span class='badge-negativo'>⚠️ Meta não definida | Saldo: -{aulas_feitas_grau} aulas</span>"
+                else:
+                    restantes = max(0, meta_ind - aulas_feitas_grau)
+                    status_meta_txt = f"Meta: {meta_ind} aulas | Feitas: {aulas_feitas_grau} | Faltam: **{restantes}**"
+
+                st.markdown(f"**{u['nome']}** (CPF: `{u.get('cpf', '')}`) — Faixa {u['faixa']} ({u['graus']} graus)<br>{status_meta_txt}", unsafe_allow_html=True)
+                
+                col_a, col_b, col_c = st.columns(3)
+                nova_faixa = col_a.selectbox("Faixa", list(CORES_FAIXA.keys()), index=list(CORES_FAIXA.keys()).index(u["faixa"]), key=f"f_{u['id']}")
+                novo_grau = col_b.number_input("Graus", 0, 4, u["graus"], key=f"g_{u['id']}")
+                nova_mens = col_c.selectbox("Mensalidade", ["Em dia", "Pendente"], index=0 if u["mensalidade"]=="Em dia" else 1, key=f"m_{u['id']}")
+                
+                col_d, col_e = st.columns(2)
+                novas_aulas_feitas = col_d.number_input("Aulas já feitas", 0, 1000, aulas_feitas_grau, key=f"feitas_{u['id']}")
+                nova_meta_ind = col_e.number_input("Aulas p/ Grau (0 = definir depois)", 0, 500, meta_ind, key=f"meta_{u['id']}")
+                
+                if st.button(f"Salvar {u['nome']}", key=f"btn_{u['id']}"):
+                    graduou_manual = (nova_faixa != u["faixa"] or novo_grau != u["graus"])
+                    if graduou_manual:
+                        texto_conquista = f"Faixa {nova_faixa} - {novo_grau}º Grau"
+                        hoje_str = datetime.now().strftime("%d/%m/%Y")
+                        dados["historico"].append({
+                            "usuario_id": u["id"],
+                            "academia_id": acad_id,
+                            "data": hoje_str,
+                            "conquista": texto_conquista,
+                            "obs": "Parabéns pela sua evolução no tatame!"
+                        })
+                        dados["notificacoes"].append({
+                            "usuario_id": u["id"],
+                            "academia_id": acad_id,
+                            "data": hoje_str,
+                            "mensagem": f"O Professor graduou você para {texto_conquista}!",
+                            "lida": False
+                        })
+                        u["aulas_grau"] = 0
+                        if nova_faixa != u["faixa"]:
+                            u["aulas_faixa"] = 0
                     else:
-                        restantes = max(0, meta_ind - aulas_feitas_grau)
-                        status_meta_txt = f"Meta: {meta_ind} aulas | Feitas: {aulas_feitas_grau} | Faltam: **{restantes}**"
+                        diferenca = novas_aulas_feitas - aulas_feitas_grau
+                        u["aulas_grau"] = novas_aulas_feitas
+                        u["aulas_faixa"] = max(0, u.get("aulas_faixa", 0) + diferenca)
 
-                    st.markdown(f"**{u['nome']}** (CPF: `{u.get('cpf', '')}`) — Faixa {u['faixa']} ({u['graus']} graus)<br>{status_meta_txt}", unsafe_allow_html=True)
+                    u["faixa"] = nova_faixa
+                    u["graus"] = novo_grau
+                    u["meta_grau"] = nova_meta_ind
+                    u["mensalidade"] = nova_mens
                     
-                    col_a, col_b, col_c = st.columns(3)
-                    nova_faixa = col_a.selectbox("Faixa", list(CORES_FAIXA.keys()), index=list(CORES_FAIXA.keys()).index(u["faixa"]), key=f"f_{u['id']}")
-                    novo_grau = col_b.number_input("Graus", 0, 4, u["graus"], key=f"g_{u['id']}")
-                    nova_mens = col_c.selectbox("Mensalidade", ["Em dia", "Pendente"], index=0 if u["mensalidade"]=="Em dia" else 1, key=f"m_{u['id']}")
-                    
-                    col_d, col_e = st.columns(2)
-                    novas_aulas_feitas = col_d.number_input("Aulas já feitas", 0, 1000, aulas_feitas_grau, key=f"feitas_{u['id']}")
-                    nova_meta_ind = col_e.number_input("Aulas p/ Grau (0 = definir depois)", 0, 500, meta_ind, key=f"meta_{u['id']}")
-                    
-                    if st.button(f"Salvar {u['nome']}", key=f"btn_{u['id']}"):
-                        graduou_manual = (nova_faixa != u["faixa"] or novo_grau != u["graus"])
-                        if graduou_manual:
-                            texto_conquista = f"Faixa {nova_faixa} - {novo_grau}º Grau"
-                            hoje_str = datetime.now().strftime("%d/%m/%Y")
-                            dados["historico"].append({
+                    if nova_meta_ind > 0 and u["aulas_grau"] >= nova_meta_ind:
+                        if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
+                            dados["alertas_prof"].append({
                                 "usuario_id": u["id"],
-                                "data": hoje_str,
-                                "conquista": texto_conquista,
-                                "obs": "Parabéns pela sua evolução no tatame!"
+                                "academia_id": acad_id,
+                                "data": datetime.now().strftime("%d/%m/%Y")
                             })
-                            dados["notificacoes"].append({
-                                "usuario_id": u["id"],
-                                "data": hoje_str,
-                                "mensagem": f"O Professor graduou você para {texto_conquista}!",
-                                "lida": False
-                            })
-                            u["aulas_grau"] = 0
-                            if nova_faixa != u["faixa"]:
-                                u["aulas_faixa"] = 0
-                        else:
-                            diferenca = novas_aulas_feitas - aulas_feitas_grau
-                            u["aulas_grau"] = novas_aulas_feitas
-                            u["aulas_faixa"] = max(0, u.get("aulas_faixa", 0) + diferenca)
 
-                        u["faixa"] = nova_faixa
-                        u["graus"] = novo_grau
-                        u["meta_grau"] = nova_meta_ind
-                        u["mensalidade"] = nova_mens
-                        
-                        if nova_meta_ind > 0 and u["aulas_grau"] >= nova_meta_ind:
-                            if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
-                                dados["alertas_prof"].append({
-                                    "usuario_id": u["id"],
-                                    "data": datetime.now().strftime("%d/%m/%Y")
-                                })
-
-                        salvar_dados(dados)
-                        st.success(f"Cadastro de {u['nome']} atualizado!")
-                        st.rerun()
-                    st.markdown("---")
+                    salvar_dados(dados)
+                    st.success(f"Cadastro de {u['nome']} atualizado!")
+                    st.rerun()
+                st.markdown("---")
     else:
-        # VISÃO DO ALUNO
         if professor_principal:
             st.markdown(f"""
             <div class="prof-badge-card">
@@ -582,7 +670,6 @@ with aba_inicio:
         st.write("")
         st.write(f"**Total na faixa:** {usuario['aulas_faixa']} aulas | **Mensalidade:** {'🟢 Em dia' if usuario['mensalidade'] == 'Em dia' else '🔴 Pendente'} | **Idade:** {usuario['idade']} anos")
 
-    # OPÇÃO DE TROCA DE SENHA PARA QUALQUER USUÁRIO (ALUNO OU PROFESSOR)
     st.divider()
     with st.expander("🔒 Alterar Minha Senha", expanded=usuario.get("senha_temporaria", False)):
         with st.form("form_trocar_senha"):
@@ -604,15 +691,15 @@ with aba_inicio:
                     st.rerun()
 
 # ==========================================
-# ABA 2: EVOLUÇÃO
+# ABA 2: EVOLUÇÃO (ISOLADA POR ACADEMIA)
 # ==========================================
 with aba_evolucao:
-    alunos_lista = [u for u in dados["usuarios"] if u["perfil"] == "Aluno"]
+    alunos_lista = [u for u in dados["usuarios"] if u["perfil"] == "Aluno" and u.get("academia_id") == acad_id]
     
     if is_prof:
         st.subheader("📊 Consultar Evolução por Aluno")
         if not alunos_lista:
-            st.info("Nenhum aluno cadastrado ainda.")
+            st.info("Nenhum aluno cadastrado na sua academia ainda.")
             aluno_alvo = None
         else:
             opcoes_alunos = {"-- Selecione um aluno para ver o gráfico e aulas --": None}
@@ -674,17 +761,18 @@ with aba_evolucao:
     
     if is_prof:
         st.subheader("📜 Última Graduação por Aluno")
-        st.caption("Exibindo apenas a graduação mais recente de cada aluno (as anteriores ficam salvas no app individual do aluno).")
+        st.caption("Exibindo apenas a graduação mais recente de cada aluno da sua academia.")
         
         ultimas_por_aluno = {}
         for h in dados["historico"]:
-            ultimas_por_aluno[h["usuario_id"]] = h
+            if h.get("academia_id") == acad_id:
+                ultimas_por_aluno[h["usuario_id"]] = h
         
         if not ultimas_por_aluno:
             st.write("Nenhuma graduação registrada ainda.")
         else:
             for uid, h in reversed(list(ultimas_por_aluno.items())):
-                aluno_info = next((u for u in dados["usuarios"] if u["id"] == uid), None)
+                aluno_info = next((u for u in alunos_lista if u["id"] == uid), None)
                 if aluno_info:
                     with st.container(border=True):
                         st.markdown(f"**👤 {aluno_info['nome']}** — 🥋 {h['conquista']}")
@@ -719,16 +807,21 @@ with aba_evolucao:
     if len(alunos_rank) > 3:
         for pos, al in enumerate(alunos_rank[3:], start=4):
             st.write(f"**{pos}º** — {al['nome']} ({al.get(campo_ordenacao, 0)} check-ins)")
+    elif len(alunos_rank) < 3 and len(alunos_rank) > 0:
+        for pos, al in enumerate(alunos_rank, start=1):
+            st.write(f"**{pos}º** — {al['nome']} ({al.get(campo_ordenacao, 0)} check-ins)")
 
 # ==========================================
-# ABA 3: AGENDAR
+# ABA 3: AGENDAR (ISOLADA POR ACADEMIA)
 # ==========================================
 with aba_agendar:
     st.subheader("📅 Agendar Treinos")
     
+    grade_escola = [g for g in dados.get("grade_semanal", []) if g.get("academia_id") == acad_id]
+    
     if is_prof:
         with st.expander("🗓️ Configurar / Alterar Grade da Semana (Salva para todas as semanas)", expanded=True):
-            st.caption("Adicione horários para um ou vários dias de uma vez. Eles ficam salvos automaticamente para todas as próximas semanas, e você pode alterar ou remover qualquer dia/horário abaixo.")
+            st.caption("Adicione horários para um ou vários dias de uma vez. Eles ficam salvos automaticamente para todas as próximas semanas.")
             
             dias_escolhidos_form = st.multiselect(
                 "Selecione os dias da semana para este horário:",
@@ -748,12 +841,13 @@ with aba_agendar:
                         dia_idx = DIAS_SEMANA.index(d_nome)
                         ja_existe = any(
                             g["dia_semana"] == dia_idx and g["horario"].strip() == hora_sem.strip() and g["turma"] == turma_sem
-                            for g in dados["grade_semanal"]
+                            for g in grade_escola
                         )
                         if not ja_existe:
                             novo_gid = max([g["id"] for g in dados["grade_semanal"]], default=0) + 1
                             dados["grade_semanal"].append({
                                 "id": novo_gid,
+                                "academia_id": acad_id,
                                 "dia_semana": dia_idx,
                                 "horario": hora_sem.strip(),
                                 "turma": turma_sem
@@ -768,10 +862,10 @@ with aba_agendar:
 
             st.markdown("---")
             st.markdown("**📋 Alterar ou Excluir Horários da Semana:**")
-            if not dados["grade_semanal"]:
+            if not grade_escola:
                 st.info("Nenhuma aula fixa cadastrada na semana ainda.")
             else:
-                for g in sorted(dados["grade_semanal"], key=lambda x: (x["dia_semana"], x["horario"])):
+                for g in sorted(grade_escola, key=lambda x: (x["dia_semana"], x["horario"])):
                     col_ed1, col_ed2, col_ed3, col_ed4 = st.columns([1.4, 1, 1.8, 0.8])
                     col_ed1.markdown(f"**{DIAS_SEMANA[g['dia_semana']]}**")
                     novo_h = col_ed2.text_input("Hora", value=g["horario"], key=f"ed_h_{g['id']}", label_visibility="collapsed")
@@ -799,6 +893,7 @@ with aba_agendar:
                 novo_id = max([t["id"] for t in dados["treinos"]], default=100) + 1
                 dados["treinos"].append({
                     "id": novo_id,
+                    "academia_id": acad_id,
                     "data": str(data_aula),
                     "horario": hora_aula.strip(),
                     "turma": turma_aula
@@ -832,7 +927,7 @@ with aba_agendar:
     cols_dias = st.columns(7)
     for i in range(7):
         dia_atual = inicio_semana + timedelta(days=i)
-        aulas_nesse_dia = obter_aulas_da_data(dia_atual)
+        aulas_nesse_dia = obter_aulas_da_data(dia_atual, acad_id)
         tem_aula = len(aulas_nesse_dia) > 0
         marcador = "🟢" if tem_aula else "⚪"
         selecionado = (dia_atual == st.session_state.dia_escolhido_cal)
@@ -851,7 +946,7 @@ with aba_agendar:
     nome_dia_sel = DIAS_SEMANA[dia_selecionado.weekday()]
     st.markdown(f"#### Horários para {nome_dia_sel} ({dia_selecionado.strftime('%d/%m/%Y')})")
 
-    treinos_do_dia = obter_aulas_da_data(dia_selecionado)
+    treinos_do_dia = obter_aulas_da_data(dia_selecionado, acad_id)
 
     if not treinos_do_dia:
         st.info("Nenhuma aula cadastrada para este dia.")
@@ -883,6 +978,7 @@ with aba_agendar:
                         if c_t2.button("Fazer Check-in", key=f"chk_{t['chave_unica']}", type="primary"):
                             dados["checkins"].append({
                                 "id": len(dados["checkins"]) + 1,
+                                "academia_id": acad_id,
                                 "chave_unica": t["chave_unica"],
                                 "usuario_id": usuario["id"],
                                 "usuario_nome": usuario["nome"],
@@ -897,7 +993,7 @@ with aba_agendar:
     if is_prof:
         st.divider()
         st.subheader("✅ Lista de Presença (Aprovar Pendentes)")
-        pendentes = [c for c in dados["checkins"] if c["status"] == "Pendente"]
+        pendentes = [c for c in dados["checkins"] if c["status"] == "Pendente" and c.get("academia_id") == acad_id]
         if not pendentes:
             st.write("Nenhum check-in pendente no momento.")
         else:
@@ -917,6 +1013,7 @@ with aba_agendar:
                                 if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
                                     dados["alertas_prof"].append({
                                         "usuario_id": u["id"],
+                                        "academia_id": acad_id,
                                         "data": datetime.now().strftime("%d/%m/%Y")
                                     })
                     salvar_dados(dados)
@@ -924,7 +1021,7 @@ with aba_agendar:
                     st.rerun()
 
 # ==========================================
-# ABA 4: MURAL DE AVISOS
+# ABA 4: MURAL DE AVISOS (ISOLADO POR ACADEMIA)
 # ==========================================
 with aba_mural:
     st.subheader("📢 Mural da Academia")
@@ -936,6 +1033,7 @@ with aba_mural:
             if st.button("Publicar no Mural"):
                 if tit_aviso.strip():
                     dados["mural"].append({
+                        "academia_id": acad_id,
                         "data": datetime.now().strftime("%d/%m/%Y"),
                         "titulo": tit_aviso,
                         "texto": txt_aviso
@@ -944,8 +1042,10 @@ with aba_mural:
                     st.success("Aviso publicado!")
                     st.rerun()
 
-    for idx_aviso in range(len(dados["mural"]) - 1, -1, -1):
-        aviso = dados["mural"][idx_aviso]
+    avisos_escola = [(i, av) for i, av in enumerate(dados["mural"]) if av.get("academia_id") == acad_id]
+    if not avisos_escola:
+        st.info("Nenhum aviso publicado no mural ainda.")
+    for idx_real, aviso in reversed(avisos_escola):
         with st.container(border=True):
             col_av1, col_av2 = st.columns([4, 1])
             with col_av1:
@@ -953,8 +1053,8 @@ with aba_mural:
                 st.caption(f"Publicado em {aviso['data']}")
             with col_av2:
                 if is_prof:
-                    if st.button("🗑️ Excluir", key=f"del_aviso_{idx_aviso}"):
-                        dados["mural"].pop(idx_aviso)
+                    if st.button("🗑️ Excluir", key=f"del_aviso_{idx_real}"):
+                        dados["mural"].pop(idx_real)
                         salvar_dados(dados)
                         st.rerun()
             st.write(aviso["texto"])
