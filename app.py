@@ -26,7 +26,7 @@ st.markdown("""
 <style>
     /* Layout compacto e visual moderno */
     .block-container {
-        padding-top: 1.2rem !important;
+        padding-top: 4rem !important;
         padding-bottom: 2rem !important;
         padding-left: 1rem !important;
         padding-right: 1rem !important;
@@ -96,6 +96,23 @@ st.markdown("""
         width: 58px; height: 58px; border-radius: 50%;
         background: linear-gradient(135deg, #DC2626, #991B1B);
         color: #FFFFFF; font-weight: 800; font-size: 22px;
+        display: flex; align-items: center; justify-content: center;
+        border: 2px solid #F87171; flex-shrink: 0;
+    }
+
+    /* Mini avatar para lista de presença e solicitações */
+    .checkin-row {
+        display: flex; align-items: center; gap: 10px;
+        padding: 4px 0;
+    }
+    .mini-avatar {
+        width: 34px; height: 34px; border-radius: 50%;
+        object-fit: cover; border: 2px solid #EF4444; flex-shrink: 0;
+    }
+    .mini-avatar-ph {
+        width: 34px; height: 34px; border-radius: 50%;
+        background: linear-gradient(135deg, #DC2626, #991B1B);
+        color: #FFFFFF; font-weight: 800; font-size: 13px;
         display: flex; align-items: center; justify-content: center;
         border: 2px solid #F87171; flex-shrink: 0;
     }
@@ -204,7 +221,7 @@ DIAS_CURTOS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 TURMAS_OPCOES = [
     "Baby Kids",
-    "Infantil / Juvenil",
+    "Infanto/Juvenil",
     "Juvenil",
     "Iniciante / Intermediário",
     "Treino Livre",
@@ -274,6 +291,13 @@ def html_avatar(user, classe_img="avatar-img", classe_ph="avatar-placeholder", c
     if foto:
         return f'<img src="{foto}" class="{classe_img}" style="border: 3px solid {cor_borda};" />'
     return f'<div class="{classe_ph}" style="background:{cor_bg}; border: 3px solid {cor_borda};">{iniciais_nome(user["nome"])}</div>'
+
+def html_mini_avatar_por_id(uid, nome_fallback):
+    u_encontrado = next((u for u in dados["usuarios"] if u["id"] == uid), None)
+    if u_encontrado and u_encontrado.get("foto_b64"):
+        return f'<img src="{u_encontrado["foto_b64"]}" class="mini-avatar" />'
+    nome_usar = u_encontrado["nome"] if u_encontrado else nome_fallback
+    return f'<div class="mini-avatar-ph">{iniciais_nome(nome_usar)}</div>'
 
 def enviar_emails_cadastro(email_aluno, email_prof, nome_aluno, cpf_aluno, senha_temp, nome_escola, link_app, remetente, senha_app_gmail):
     if not remetente or not senha_app_gmail:
@@ -687,7 +711,31 @@ with aba_inicio:
         </div>
         """, unsafe_allow_html=True)
 
-        with st.expander("➕ Cadastrar Novo Aluno (E-mail + WhatsApp)", expanded=True):
+        # --- CONFIGURAÇÕES DA ESCOLA LOGO ABAIXO DA FAIXA PRETA ---
+        with st.expander("⚙️ Configurações da Escola, Meus Graus e Gmail"):
+            col_pg1, col_pg2 = st.columns([2, 1])
+            meus_graus_prof = col_pg1.number_input("Seus Graus na Faixa Preta", 0, 6, usuario["graus"])
+            if col_pg2.button("Salvar Grau", use_container_width=True):
+                usuario["graus"] = meus_graus_prof
+                salvar_dados(dados)
+                st.rerun()
+            st.markdown("---")
+            novo_nome = st.text_input("Nome da Academia:", value=academia_atual["nome_escola"])
+            novo_link = st.text_input("Link do Aplicativo:", value=academia_atual.get("link_app", "https://tatamepro.streamlit.app"))
+            st.caption("📧 **Disparo automático por Gmail** (envia o acesso para o aluno e uma cópia para você ao cadastrar):")
+            col_em1, col_em2 = st.columns(2)
+            em_rem = col_em1.text_input("Gmail Remetente", value=academia_atual.get("email_remetente", ""))
+            em_pass = col_em2.text_input("Senha de App do Gmail", value=academia_atual.get("senha_app_gmail", ""), type="password")
+            if st.button("Salvar Configurações da Escola", type="primary"):
+                academia_atual["nome_escola"] = novo_nome
+                academia_atual["link_app"] = novo_link.strip()
+                academia_atual["email_remetente"] = em_rem.strip()
+                academia_atual["senha_app_gmail"] = em_pass.strip()
+                salvar_dados(dados)
+                st.success("Configurações salvas!")
+                st.rerun()
+
+        with st.expander("➕ Cadastrar Novo Aluno (E-mail + WhatsApp)"):
             with st.form("form_novo_aluno"):
                 n_nome = st.text_input("Nome Completo do Aluno *")
                 col_doc1, col_doc2 = st.columns(2)
@@ -697,7 +745,7 @@ with aba_inicio:
                 col_s1, col_s2, col_s3 = st.columns(3)
                 n_senha_temp = col_s1.text_input("Senha Temporária *", value="Tatame@2026", help="Mín. 8 caracteres: maiúscula, minúscula, número e símbolo")
                 n_idade = col_s2.number_input("Idade", min_value=4, max_value=90, value=25)
-                n_cat = col_s3.selectbox("Categoria", ["Baby Kids", "Infantil / Juvenil", "Juvenil", "Adulto", "Master"])
+                n_cat = col_s3.selectbox("Categoria", ["Baby Kids", "Infanto/Juvenil", "Juvenil", "Adulto", "Master"])
                 
                 col_n3, col_n4 = st.columns(2)
                 n_faixa = col_n3.selectbox("Faixa Inicial", list(CORES_FAIXA.keys()))
@@ -780,75 +828,65 @@ with aba_inicio:
                     st.success("Permissões de Alunos Auxiliares atualizadas!")
                     st.rerun()
 
+        # --- GERENCIAR ALUNOS COM SELETOR SUSPENSO ---
         with st.expander("👥 Gerenciar Alunos, Metas e Graduações"):
-            alunos_da_escola = [u for u in dados["usuarios"] if u["perfil"] == "Aluno" and u.get("academia_id") == acad_id]
+            alunos_da_escola = sorted(
+                [u for u in dados["usuarios"] if u["perfil"] == "Aluno" and u.get("academia_id") == acad_id],
+                key=lambda x: x["nome"].lower()
+            )
             if not alunos_da_escola:
                 st.info("Nenhum aluno cadastrado ainda.")
-            for u in alunos_da_escola:
-                aulas_feitas_grau = u.get("aulas_grau", 0)
-                meta_ind = u.get("meta_grau", 0)
-                tag_aux = " &nbsp; `🤝 AUXILIAR`" if u.get("pode_aprovar_presenca", False) else ""
-                status_meta_txt = (
-                    f"<span class='badge-negativo'>⚠️ Meta não definida | {aulas_feitas_grau} aulas</span>"
-                    if meta_ind == 0 else
-                    f"Meta: {meta_ind} | Feitas: {aulas_feitas_grau} | Faltam: **{max(0, meta_ind - aulas_feitas_grau)}**"
+            else:
+                opcoes_ger = {"-- Selecione um aluno para editar --": None}
+                for al in alunos_da_escola:
+                    opcoes_ger[f"{al['nome']} — Faixa {al['faixa']} ({al['graus']}º grau)"] = al
+                escolha_ger = st.selectbox(
+                    "Selecione o aluno:",
+                    options=list(opcoes_ger.keys()),
+                    key="sel_gerenciar_aluno"
                 )
-                st.markdown(f"**{u['nome']}** (`{u.get('cpf', '')}`){tag_aux} — Faixa {u['faixa']} ({u['graus']} graus)<br>{status_meta_txt}", unsafe_allow_html=True)
-                col_a, col_b, col_c = st.columns(3)
-                nova_faixa = col_a.selectbox("Faixa", list(CORES_FAIXA.keys()), index=list(CORES_FAIXA.keys()).index(u["faixa"]), key=f"f_{u['id']}")
-                novo_grau = col_b.number_input("Graus", 0, 4, u["graus"], key=f"g_{u['id']}")
-                nova_mens = col_c.selectbox("Mensalidade", ["Em dia", "Pendente"], index=0 if u["mensalidade"]=="Em dia" else 1, key=f"m_{u['id']}")
-                col_d, col_e = st.columns(2)
-                novas_aulas_feitas = col_d.number_input("Aulas feitas", 0, 1000, aulas_feitas_grau, key=f"feitas_{u['id']}")
-                nova_meta_ind = col_e.number_input("Meta p/ Grau", 0, 500, meta_ind, key=f"meta_{u['id']}")
-                if st.button(f"💾 Salvar {u['nome']}", key=f"btn_{u['id']}"):
-                    graduou_manual = (nova_faixa != u["faixa"] or novo_grau != u["graus"])
-                    if graduou_manual:
-                        texto_conquista = f"Faixa {nova_faixa} - {novo_grau}º Grau"
-                        hoje_str = datetime.now().strftime("%d/%m/%Y")
-                        dados["historico"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": hoje_str, "conquista": texto_conquista, "obs": "Parabéns pela sua evolução no tatame!"})
-                        dados["notificacoes"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": hoje_str, "mensagem": f"O Professor graduou você para {texto_conquista}!", "lida": False})
-                        u["aulas_grau"] = 0
-                        if nova_faixa != u["faixa"]:
-                            u["aulas_faixa"] = 0
-                    else:
-                        diferenca = novas_aulas_feitas - aulas_feitas_grau
-                        u["aulas_grau"] = novas_aulas_feitas
-                        u["aulas_faixa"] = max(0, u.get("aulas_faixa", 0) + diferenca)
-                    u["faixa"] = nova_faixa
-                    u["graus"] = novo_grau
-                    u["meta_grau"] = nova_meta_ind
-                    u["mensalidade"] = nova_mens
-                    if nova_meta_ind > 0 and u["aulas_grau"] >= nova_meta_ind:
-                        if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
-                            dados["alertas_prof"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": datetime.now().strftime("%d/%m/%Y")})
-                    salvar_dados(dados)
-                    st.success(f"Cadastro de {u['nome']} atualizado!")
-                    st.rerun()
-                st.markdown("---")
-
-        with st.expander("⚙️ Configurações da Escola, Meus Graus e Gmail"):
-            col_pg1, col_pg2 = st.columns([2, 1])
-            meus_graus_prof = col_pg1.number_input("Seus Graus na Faixa Preta", 0, 6, usuario["graus"])
-            if col_pg2.button("Salvar Grau", use_container_width=True):
-                usuario["graus"] = meus_graus_prof
-                salvar_dados(dados)
-                st.rerun()
-            st.markdown("---")
-            novo_nome = st.text_input("Nome da Academia:", value=academia_atual["nome_escola"])
-            novo_link = st.text_input("Link do Aplicativo:", value=academia_atual.get("link_app", "https://tatamepro.streamlit.app"))
-            st.caption("📧 **Disparo automático por Gmail** (envia o acesso para o aluno e uma cópia para você ao cadastrar):")
-            col_em1, col_em2 = st.columns(2)
-            em_rem = col_em1.text_input("Gmail Remetente", value=academia_atual.get("email_remetente", ""))
-            em_pass = col_em2.text_input("Senha de App do Gmail", value=academia_atual.get("senha_app_gmail", ""), type="password")
-            if st.button("Salvar Configurações da Escola", type="primary"):
-                academia_atual["nome_escola"] = novo_nome
-                academia_atual["link_app"] = novo_link.strip()
-                academia_atual["email_remetente"] = em_rem.strip()
-                academia_atual["senha_app_gmail"] = em_pass.strip()
-                salvar_dados(dados)
-                st.success("Configurações salvas!")
-                st.rerun()
+                u = opcoes_ger[escolha_ger]
+                if u is not None:
+                    aulas_feitas_grau = u.get("aulas_grau", 0)
+                    meta_ind = u.get("meta_grau", 0)
+                    tag_aux = " &nbsp; `🤝 AUXILIAR`" if u.get("pode_aprovar_presenca", False) else ""
+                    status_meta_txt = (
+                        f"<span class='badge-negativo'>⚠️ Meta não definida | {aulas_feitas_grau} aulas</span>"
+                        if meta_ind == 0 else
+                        f"Meta: {meta_ind} | Feitas: {aulas_feitas_grau} | Faltam: **{max(0, meta_ind - aulas_feitas_grau)}**"
+                    )
+                    st.markdown(f"**{u['nome']}** (`{u.get('cpf', '')}`){tag_aux} — Faixa {u['faixa']} ({u['graus']} graus)<br>{status_meta_txt}", unsafe_allow_html=True)
+                    col_a, col_b, col_c = st.columns(3)
+                    nova_faixa = col_a.selectbox("Faixa", list(CORES_FAIXA.keys()), index=list(CORES_FAIXA.keys()).index(u["faixa"]), key=f"f_{u['id']}")
+                    novo_grau = col_b.number_input("Graus", 0, 4, u["graus"], key=f"g_{u['id']}")
+                    nova_mens = col_c.selectbox("Mensalidade", ["Em dia", "Pendente"], index=0 if u["mensalidade"]=="Em dia" else 1, key=f"m_{u['id']}")
+                    col_d, col_e = st.columns(2)
+                    novas_aulas_feitas = col_d.number_input("Aulas feitas", 0, 1000, aulas_feitas_grau, key=f"feitas_{u['id']}")
+                    nova_meta_ind = col_e.number_input("Meta p/ Grau", 0, 500, meta_ind, key=f"meta_{u['id']}")
+                    if st.button(f"💾 Salvar {u['nome']}", key=f"btn_{u['id']}", type="primary", use_container_width=True):
+                        graduou_manual = (nova_faixa != u["faixa"] or novo_grau != u["graus"])
+                        if graduou_manual:
+                            texto_conquista = f"Faixa {nova_faixa} - {novo_grau}º Grau"
+                            hoje_str = datetime.now().strftime("%d/%m/%Y")
+                            dados["historico"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": hoje_str, "conquista": texto_conquista, "obs": "Parabéns pela sua evolução no tatame!"})
+                            dados["notificacoes"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": hoje_str, "mensagem": f"O Professor graduou você para {texto_conquista}!", "lida": False})
+                            u["aulas_grau"] = 0
+                            if nova_faixa != u["faixa"]:
+                                u["aulas_faixa"] = 0
+                        else:
+                            diferenca = novas_aulas_feitas - aulas_feitas_grau
+                            u["aulas_grau"] = novas_aulas_feitas
+                            u["aulas_faixa"] = max(0, u.get("aulas_faixa", 0) + diferenca)
+                        u["faixa"] = nova_faixa
+                        u["graus"] = novo_grau
+                        u["meta_grau"] = nova_meta_ind
+                        u["mensalidade"] = nova_mens
+                        if nova_meta_ind > 0 and u["aulas_grau"] >= nova_meta_ind:
+                            if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
+                                dados["alertas_prof"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": datetime.now().strftime("%d/%m/%Y")})
+                        salvar_dados(dados)
+                        st.success(f"Cadastro de {u['nome']} atualizado!")
+                        st.rerun()
     else:
         if professor_principal:
             st.markdown(f"""
@@ -903,7 +941,7 @@ with aba_inicio:
 
     # --- FOTO DE PERFIL E ALTERAÇÃO DE SENHA (AMBOS) ---
     with st.expander("📸 Foto de Perfil e 🔒 Alterar Senha", expanded=usuario.get("senha_temporaria", False)):
-        st.markdown("**📷 Foto de Perfil (aparece no topo e no pódio do ranking)**")
+        st.markdown("**📷 Foto de Perfil (aparece no topo, nas presenças e no pódio do ranking)**")
         foto_up = st.file_uploader("Escolha uma foto (JPG ou PNG)", type=["jpg", "jpeg", "png", "webp"], key="up_foto_perfil")
         col_f1, col_f2 = st.columns(2)
         if col_f1.button("💾 Salvar Foto", type="primary", use_container_width=True):
@@ -957,7 +995,7 @@ with aba_evolucao:
             aluno_alvo = None
         else:
             opcoes_alunos = {"-- Selecione um aluno --": None}
-            for al in alunos_lista:
+            for al in sorted(alunos_lista, key=lambda x: x["nome"].lower()):
                 opcoes_alunos[f"{al['nome']} (Faixa {al['faixa']} - {al['graus']} graus)"] = al
             escolha_al = st.selectbox("Escolher aluno:", list(opcoes_alunos.keys()), label_visibility="collapsed")
             aluno_alvo = opcoes_alunos[escolha_al]
@@ -1155,7 +1193,7 @@ with aba_agendar:
 
         with st.expander("📌 Adicionar Aula Extra (Dia específico)"):
             col_av1, col_av2, col_av3 = st.columns(3)
-            data_aula = col_av1.date_input("Data", value=date.today())
+            data_aula = col_av1.date_input("Data", value=date.today(), key="data_aula_extra")
             hora_aula = col_av2.text_input("Horário", value="10:00", key="hora_avulsa")
             turma_aula = col_av3.selectbox("Turma", TURMAS_OPCOES, index=4, key="turma_avulsa")
             if st.button("Adicionar Aula Extra"):
@@ -1171,7 +1209,7 @@ with aba_agendar:
     if col_nav1.button("⬅️ Ant.", use_container_width=True):
         st.session_state.dia_escolhido_cal -= timedelta(days=7)
         st.rerun()
-    nova_data_picker = col_nav2.date_input("Data", value=st.session_state.dia_escolhido_cal, label_visibility="collapsed")
+    nova_data_picker = col_nav2.date_input("Data", value=st.session_state.dia_escolhido_cal, label_visibility="collapsed", key="data_picker_cal")
     if nova_data_picker != st.session_state.dia_escolhido_cal:
         st.session_state.dia_escolhido_cal = nova_data_picker
         st.rerun()
@@ -1230,11 +1268,12 @@ with aba_agendar:
                         salvar_dados(dados)
                         st.rerun()
 
-                # --- LISTA DE PRESENÇA VISÍVEL PARA TODOS NA AULA ---
+                # --- LISTA DE PRESENÇA VISÍVEL PARA TODOS NA AULA (COM FOTO DE PERFIL) ---
                 lista_aula = [c for c in dados["checkins"] if c.get("chave_unica") == t["chave_unica"] and c.get("academia_id") == acad_id]
                 if lista_aula:
                     st.markdown("<div style='font-size:13.5px; color:#94A3B8; margin-top:6px; font-weight:700;'>📋 Lista de Presença desta aula:</div>", unsafe_allow_html=True)
                     for p in lista_aula:
+                        mini_av = html_mini_avatar_por_id(p["usuario_id"], p["usuario_nome"])
                         if p["status"] == "Confirmado":
                             tag_st = "<span class='status-confirmado'>✅ Aceito</span>"
                         elif p["status"] == "Recusado":
@@ -1243,8 +1282,8 @@ with aba_agendar:
                             tag_st = "<span class='status-pendente'>⏳ Pendente</span>"
 
                         if pode_aprovar:
-                            cp1, cp2, cp3 = st.columns([2.6, 0.9, 0.9])
-                            cp1.markdown(f"**{p['usuario_nome']}** &nbsp; {tag_st}", unsafe_allow_html=True)
+                            cp1, cp2, cp3 = st.columns([2.8, 0.8, 0.8])
+                            cp1.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> &nbsp; {tag_st}</div></div>", unsafe_allow_html=True)
                             if p["status"] != "Confirmado":
                                 if cp2.button("✅", key=f"aceitar_{p['id']}", help="Aceitar presença", use_container_width=True):
                                     p["status"] = "Confirmado"
@@ -1270,17 +1309,21 @@ with aba_agendar:
                                     salvar_dados(dados)
                                     st.rerun()
                         else:
-                            st.markdown(f"• **{p['usuario_nome']}** — {tag_st}", unsafe_allow_html=True)
+                            st.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> — {tag_st}</div></div>", unsafe_allow_html=True)
 
-    # --- RESUMO RÁPIDO DE PENDENTES (PROFESSOR E ALUNOS AUXILIARES) ---
+    # --- RESUMO RÁPIDO DE PENDENTES (PROFESSOR E ALUNOS AUXILIARES, COM FOTO) ---
     if pode_aprovar:
         pendentes_gerais = [c for c in dados["checkins"] if c["status"] == "Pendente" and c.get("academia_id") == acad_id]
         if pendentes_gerais:
             st.divider()
             st.subheader("⏳ Check-ins Aguardando Aprovação")
             for p in pendentes_gerais:
-                col_p1, col_p2, col_p3 = st.columns([2.6, 0.9, 0.9])
-                col_p1.write(f"**{p['usuario_nome']}** — {p['turma']} ({p['data']} {p['horario']})")
+                mini_av = html_mini_avatar_por_id(p["usuario_id"], p["usuario_nome"])
+                col_p1, col_p2, col_p3 = st.columns([2.8, 0.9, 0.9])
+                col_p1.markdown(
+                    f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b><br><span style='font-size:13px; color:#94A3B8;'>{p['turma']} • {p['data']} às {p['horario']}</span></div></div>",
+                    unsafe_allow_html=True
+                )
                 if col_p2.button("✅ Aceitar", key=f"conf_all_{p['id']}", type="primary", use_container_width=True):
                     p["status"] = "Confirmado"
                     for u in dados["usuarios"]:
