@@ -6,6 +6,7 @@ import io
 import base64
 import hashlib
 import smtplib
+import requests
 from urllib.parse import quote
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -236,6 +237,146 @@ GRADE_PADRAO = [
     {"id": 5, "academia_id": "ESC_1", "dia_semana": 4, "horario": "19:30", "turma": "Treino Livre"}
 ]
 
+# ==========================================
+# CONEXÃO COM SUPABASE (NUVEM)
+# ==========================================
+def obter_credenciais_supabase():
+    url = os.environ.get("SUPABASE_URL", "").strip()
+    key = os.environ.get("SUPABASE_KEY", "").strip()
+    if not url or not key:
+        try:
+            url = st.secrets.get("SUPABASE_URL", "").strip()
+            key = st.secrets.get("SUPABASE_KEY", "").strip()
+        except Exception:
+            pass
+    return url.rstrip("/"), key
+
+def headers_supabase(key, extra=None):
+    h = {"apikey": key, "Content-Type": "application/json"}
+    if key.startswith("eyJ"):
+        h["Authorization"] = f"Bearer {key}"
+    if extra:
+        h.update(extra)
+    return h
+
+def normalizar_estrutura(dados):
+    if "academias" not in dados:
+        nome_antigo = dados.get("config", {}).get("nome_escola", "TREVUS MARTIAL ARTS")
+        dados["academias"] = {
+            "ESC_1": {
+                "nome_escola": nome_antigo,
+                "link_app": dados.get("config", {}).get("link_app", "https://tatamepro.streamlit.app"),
+                "email_remetente": dados.get("config", {}).get("email_remetente", ""),
+                "senha_app_gmail": dados.get("config", {}).get("senha_app_gmail", "")
+            }
+        }
+    for lista_nome in ["usuarios", "grade_semanal", "treinos", "checkins", "historico", "mural", "notificacoes", "alertas_prof"]:
+        dados.setdefault(lista_nome, [])
+        for item in dados[lista_nome]:
+            item.setdefault("academia_id", "ESC_1")
+    for u in dados["usuarios"]:
+        u.setdefault("cpf", "00000000000" if u["perfil"] == "Professor" else f"1111111111{u['id']}")
+        u.setdefault("senha", "Admin@2026" if u["perfil"] == "Professor" else "Aluno@2026")
+        u.setdefault("senha_temporaria", False)
+        u.setdefault("aulas_grau", u.get("aulas_faixa", 0))
+        u.setdefault("meta_grau", 0)
+        u.setdefault("foto_b64", "")
+        u.setdefault("pode_aprovar_presenca", False)
+    return dados
+
+def criar_dados_iniciais():
+    hoje_str = str(date.today())
+    return {
+        "academias": {
+            "ESC_1": {
+                "nome_escola": "TREVUS MARTIAL ARTS",
+                "link_app": "https://tatamepro.streamlit.app",
+                "email_remetente": "",
+                "senha_app_gmail": ""
+            }
+        },
+        "usuarios": [
+            {"id": 1, "academia_id": "ESC_1", "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "Admin@2026", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": True},
+            {"id": 2, "academia_id": "ESC_1", "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "Aluno@2026", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 30, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
+            {"id": 3, "academia_id": "ESC_1", "nome": "Diego Moura", "cpf": "22222222222", "senha": "Aluno@2026", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
+            {"id": 4, "academia_id": "ESC_1", "nome": "Katlin Silva", "cpf": "33333333333", "senha": "Aluno@2026", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente", "foto_b64": "", "pode_aprovar_presenca": False}
+        ],
+        "grade_semanal": GRADE_PADRAO.copy(),
+        "treinos": [],
+        "checkins": [
+            {"id": 1, "academia_id": "ESC_1", "chave_unica": f"demo_1_{hoje_str}", "usuario_id": 3, "usuario_nome": "Diego Moura", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"},
+            {"id": 2, "academia_id": "ESC_1", "chave_unica": f"demo_2_{hoje_str}", "usuario_id": 3, "usuario_nome": "Diego Moura", "data": hoje_str, "horario": "20:30", "turma": "No-Gi (Sem Kimono)", "status": "Confirmado"},
+            {"id": 3, "academia_id": "ESC_1", "chave_unica": f"demo_3_{hoje_str}", "usuario_id": 4, "usuario_nome": "Katlin Silva", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"},
+            {"id": 4, "academia_id": "ESC_1", "chave_unica": f"demo_4_{hoje_str}", "usuario_id": 2, "usuario_nome": "Jonatan Pais", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"}
+        ],
+        "historico": [
+            {"usuario_id": 2, "academia_id": "ESC_1", "data": "01/06/2026", "conquista": "Faixa Branca - 1º Grau", "obs": "Parabéns você subiu de nível!"},
+            {"usuario_id": 2, "academia_id": "ESC_1", "data": "17/09/2026", "conquista": "Faixa Branca - 2º Grau", "obs": "Evolução constante na guarda."},
+            {"usuario_id": 3, "academia_id": "ESC_1", "data": "10/08/2026", "conquista": "Faixa Azul - 3º Grau", "obs": "Excelente desempenho."}
+        ],
+        "mural": [
+            {"academia_id": "ESC_1", "data": datetime.now().strftime("%d/%m/%Y"), "titulo": "🥋 Seminário de Passagem de Guarda", "texto": "Neste sábado às 10h teremos seminário aberto para todas as faixas. Não falte!"}
+        ],
+        "notificacoes": [],
+        "alertas_prof": []
+    }
+
+def salvar_dados(dados):
+    url, key = obter_credenciais_supabase()
+    if url and key:
+        try:
+            resp = requests.post(
+                f"{url}/rest/v1/tatame_db?on_conflict=chave",
+                headers=headers_supabase(key, {"Prefer": "resolution=merge-duplicates,return=minimal"}),
+                json={"chave": "principal", "dados": dados},
+                timeout=12
+            )
+            if resp.status_code in (200, 201, 204):
+                return
+            else:
+                st.error(f"Erro ao salvar no Supabase ({resp.status_code}): {resp.text}")
+        except Exception as e:
+            st.error(f"Falha de conexão com Supabase ao salvar: {e}")
+    # Backup local de segurança
+    try:
+        with open(DB_FILE, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False, indent=4)
+    except Exception:
+        pass
+
+def carregar_dados():
+    url, key = obter_credenciais_supabase()
+    if url and key:
+        try:
+            resp = requests.get(
+                f"{url}/rest/v1/tatame_db?chave=eq.principal&select=dados",
+                headers=headers_supabase(key),
+                timeout=12
+            )
+            if resp.status_code == 200:
+                linhas = resp.json()
+                if linhas and isinstance(linhas, list) and "dados" in linhas[0]:
+                    return normalizar_estrutura(linhas[0]["dados"])
+                else:
+                    # Primeira vez no Supabase: inicializa com dados locais (se houver) ou padrão
+                    if os.path.exists(DB_FILE):
+                        with open(DB_FILE, "r", encoding="utf-8") as f:
+                            iniciais = normalizar_estrutura(json.load(f))
+                    else:
+                        iniciais = criar_dados_iniciais()
+                    salvar_dados(iniciais)
+                    return iniciais
+        except Exception as e:
+            st.warning(f"Aviso: não foi possível ler do Supabase agora ({e}). Usando modo local temporário.")
+
+    if os.path.exists(DB_FILE):
+        with open(DB_FILE, "r", encoding="utf-8") as f:
+            return normalizar_estrutura(json.load(f))
+
+    iniciais = criar_dados_iniciais()
+    salvar_dados(iniciais)
+    return iniciais
+
 def limpar_cpf(cpf_str):
     return re.sub(r'\D', '', str(cpf_str))
 
@@ -358,76 +499,6 @@ Este é um registro automático do sistema Tatame Pro.
         return True, "E-mail enviado para: " + " e ".join(enviados)
     except Exception as e:
         return False, f"Não foi possível enviar o e-mail ({e}). Use o botão do WhatsApp abaixo."
-
-def carregar_dados():
-    if os.path.exists(DB_FILE):
-        with open(DB_FILE, "r", encoding="utf-8") as f:
-            dados = json.load(f)
-            if "academias" not in dados:
-                nome_antigo = dados.get("config", {}).get("nome_escola", "TREVUS MARTIAL ARTS")
-                dados["academias"] = {
-                    "ESC_1": {
-                        "nome_escola": nome_antigo,
-                        "link_app": dados.get("config", {}).get("link_app", "https://tatamepro.streamlit.app"),
-                        "email_remetente": dados.get("config", {}).get("email_remetente", ""),
-                        "senha_app_gmail": dados.get("config", {}).get("senha_app_gmail", "")
-                    }
-                }
-            for lista_nome in ["usuarios", "grade_semanal", "treinos", "checkins", "historico", "mural", "notificacoes", "alertas_prof"]:
-                dados.setdefault(lista_nome, [])
-                for item in dados[lista_nome]:
-                    item.setdefault("academia_id", "ESC_1")
-            for u in dados["usuarios"]:
-                u.setdefault("cpf", "00000000000" if u["perfil"] == "Professor" else f"1111111111{u['id']}")
-                u.setdefault("senha", "Admin@2026" if u["perfil"] == "Professor" else "Aluno@2026")
-                u.setdefault("senha_temporaria", False)
-                u.setdefault("aulas_grau", u.get("aulas_faixa", 0))
-                u.setdefault("meta_grau", 0)
-                u.setdefault("foto_b64", "")
-                u.setdefault("pode_aprovar_presenca", False)
-            return dados
-
-    hoje_str = str(date.today())
-    dados_iniciais = {
-        "academias": {
-            "ESC_1": {
-                "nome_escola": "TREVUS MARTIAL ARTS",
-                "link_app": "https://tatamepro.streamlit.app",
-                "email_remetente": "",
-                "senha_app_gmail": ""
-            }
-        },
-        "usuarios": [
-            {"id": 1, "academia_id": "ESC_1", "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "Admin@2026", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": True},
-            {"id": 2, "academia_id": "ESC_1", "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "Aluno@2026", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 30, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
-            {"id": 3, "academia_id": "ESC_1", "nome": "Diego Moura", "cpf": "22222222222", "senha": "Aluno@2026", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
-            {"id": 4, "academia_id": "ESC_1", "nome": "Katlin Silva", "cpf": "33333333333", "senha": "Aluno@2026", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente", "foto_b64": "", "pode_aprovar_presenca": False}
-        ],
-        "grade_semanal": GRADE_PADRAO.copy(),
-        "treinos": [],
-        "checkins": [
-            {"id": 1, "academia_id": "ESC_1", "chave_unica": f"demo_1_{hoje_str}", "usuario_id": 3, "usuario_nome": "Diego Moura", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"},
-            {"id": 2, "academia_id": "ESC_1", "chave_unica": f"demo_2_{hoje_str}", "usuario_id": 3, "usuario_nome": "Diego Moura", "data": hoje_str, "horario": "20:30", "turma": "No-Gi (Sem Kimono)", "status": "Confirmado"},
-            {"id": 3, "academia_id": "ESC_1", "chave_unica": f"demo_3_{hoje_str}", "usuario_id": 4, "usuario_nome": "Katlin Silva", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"},
-            {"id": 4, "academia_id": "ESC_1", "chave_unica": f"demo_4_{hoje_str}", "usuario_id": 2, "usuario_nome": "Jonatan Pais", "data": hoje_str, "horario": "19:30", "turma": "Treino Livre", "status": "Confirmado"}
-        ],
-        "historico": [
-            {"usuario_id": 2, "academia_id": "ESC_1", "data": "01/06/2026", "conquista": "Faixa Branca - 1º Grau", "obs": "Parabéns você subiu de nível!"},
-            {"usuario_id": 2, "academia_id": "ESC_1", "data": "17/09/2026", "conquista": "Faixa Branca - 2º Grau", "obs": "Evolução constante na guarda."},
-            {"usuario_id": 3, "academia_id": "ESC_1", "data": "10/08/2026", "conquista": "Faixa Azul - 3º Grau", "obs": "Excelente desempenho."}
-        ],
-        "mural": [
-            {"academia_id": "ESC_1", "data": datetime.now().strftime("%d/%m/%Y"), "titulo": "🥋 Seminário de Passagem de Guarda", "texto": "Neste sábado às 10h teremos seminário aberto para todas as faixas. Não falte!"}
-        ],
-        "notificacoes": [],
-        "alertas_prof": []
-    }
-    salvar_dados(dados_iniciais)
-    return dados_iniciais
-
-def salvar_dados(dados):
-    with open(DB_FILE, "w", encoding="utf-8") as f:
-        json.dump(dados, f, ensure_ascii=False, indent=4)
 
 dados = carregar_dados()
 
