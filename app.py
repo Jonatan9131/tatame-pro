@@ -33,16 +33,16 @@ st.set_page_config(
     layout="centered"
 )
 
-# Credenciais do Super Admin (Configure SUPER_ADMIN_CPF e SUPER_ADMIN_SENHA no Render > Environment)
-SUPER_ADMIN_CPF = re.sub(r'\D', '', os.environ.get("SUPER_ADMIN_CPF", "99999999999"))
+# Credenciais do Administrador do Programa (Configure SUPER_ADMIN_CPF e SUPER_ADMIN_SENHA no Render > Environment)
+# Dica: use um login exclusivo (ex: adminmaster) em SUPER_ADMIN_CPF para não misturar com seu CPF de aluno!
+SUPER_ADMIN_LOGIN = os.environ.get("SUPER_ADMIN_CPF", "adminmaster").strip()
 SUPER_ADMIN_SENHA = os.environ.get("SUPER_ADMIN_SENHA", "Master@2026").strip()
 
-# Código mestre opcional de reserva (os códigos individuais gerados no Painel Master têm prioridade)
+# Código mestre opcional de reserva
 CODIGO_LIBERACAO_SAAS = os.environ.get("CODIGO_LIBERACAO_SAAS", "").strip().upper()
 
 st.markdown("""
 <style>
-    /* Layout compacto e visual moderno */
     .block-container {
         padding-top: 4rem !important;
         padding-bottom: 2rem !important;
@@ -51,22 +51,17 @@ st.markdown("""
         max-width: 720px;
     }
     .stApp { background-color: #0F131C; color: #F8FAFC; font-size: 16px; }
-    
-    /* Tipografia maior e mais legível no celular */
     h1 { font-size: 1.8rem !important; margin-bottom: 0.2rem !important; }
     h2 { font-size: 1.45rem !important; margin-bottom: 0.3rem !important; }
     h3 { font-size: 1.25rem !important; margin-bottom: 0.2rem !important; }
     h4 { font-size: 1.1rem !important; margin-bottom: 0.3rem !important; }
     p, li { font-size: 15.5px !important; line-height: 1.4; }
-    
     label, .stTextInput label, .stNumberInput label, .stSelectbox label,
     .stMultiSelect label, .stDateInput label, .stTextArea label, .stRadio label, .stCheckbox label {
         color: #F1F5F9 !important;
         font-weight: 600 !important;
         font-size: 15px !important;
     }
-    
-    /* Campos de entrada */
     input, textarea, select {
         background-color: #1A2232 !important;
         color: #FFFFFF !important;
@@ -77,8 +72,6 @@ st.markdown("""
         background-color: #1A2232 !important;
         border-color: #334155 !important;
     }
-
-    /* Abas mais chamativas e compactas */
     .stTabs [data-baseweb="tab-list"] {
         gap: 6px;
         background-color: #161C29;
@@ -98,8 +91,6 @@ st.markdown("""
         background-color: #DC2626 !important;
         color: #FFFFFF !important;
     }
-
-    /* Cabeçalho com foto de perfil */
     .profile-header {
         display: flex; align-items: center; gap: 14px;
         background: linear-gradient(135deg, #1A2232 0%, #141A26 100%);
@@ -117,8 +108,6 @@ st.markdown("""
         display: flex; align-items: center; justify-content: center;
         border: 2px solid #F87171; flex-shrink: 0;
     }
-
-    /* Mini avatar para lista de presença e solicitações */
     .checkin-row {
         display: flex; align-items: center; gap: 10px;
         padding: 4px 0;
@@ -134,8 +123,6 @@ st.markdown("""
         display: flex; align-items: center; justify-content: center;
         border: 2px solid #F87171; flex-shrink: 0;
     }
-
-    /* Faixa visual */
     .belt-visual {
         display: flex; align-items: center; justify-content: space-between;
         height: 54px; border-radius: 10px; overflow: hidden;
@@ -152,8 +139,6 @@ st.markdown("""
         border-left: 2px solid #334155;
     }
     .stripe { width: 6px; height: 36px; background-color: #FFFFFF; border-radius: 2px; }
-
-    /* Cartões de métricas compactos */
     .stat-card {
         background-color: #1A2232; padding: 14px 10px; border-radius: 12px;
         text-align: center; border: 1px solid #2E3A52;
@@ -171,8 +156,6 @@ st.markdown("""
         background-color: #1A2232; padding: 10px 14px; border-radius: 10px;
         border-left: 4px solid #EF4444; margin-bottom: 10px; font-size: 15px;
     }
-
-    /* Pódio visual com fotos */
     .podium-wrap {
         display: flex; align-items: flex-end; justify-content: center;
         gap: 10px; margin: 18px 0 14px 0; padding: 8px 4px;
@@ -203,8 +186,6 @@ st.markdown("""
     .step-1 { height: 96px; background: linear-gradient(180deg, #EAB308, #A16207); border: 2px solid #FDE047; }
     .step-2 { height: 76px; background: linear-gradient(180deg, #94A3B8, #475569); border: 2px solid #CBD5E1; }
     .step-3 { height: 62px; background: linear-gradient(180deg, #D97706, #78350F); border: 2px solid #FDBA74; }
-
-    /* Badges de status */
     .status-pendente {
         background-color: #F59E0B; color: #000000; padding: 3px 10px;
         border-radius: 12px; font-size: 13px; font-weight: 700; display: inline-block;
@@ -313,6 +294,7 @@ def normalizar_estrutura(dados):
         u.setdefault("meta_grau", 0)
         u.setdefault("foto_b64", "")
         u.setdefault("pode_aprovar_presenca", False)
+        u.setdefault("bloqueado", False)
     return dados
 
 def criar_dados_iniciais():
@@ -331,10 +313,10 @@ def criar_dados_iniciais():
         },
         "codigos_liberacao": [],
         "usuarios": [
-            {"id": 1, "academia_id": "ESC_1", "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "Admin@2026", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": True},
-            {"id": 2, "academia_id": "ESC_1", "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "Aluno@2026", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 30, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
-            {"id": 3, "academia_id": "ESC_1", "nome": "Diego Moura", "cpf": "22222222222", "senha": "Aluno@2026", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False},
-            {"id": 4, "academia_id": "ESC_1", "nome": "Katlin Silva", "cpf": "33333333333", "senha": "Aluno@2026", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente", "foto_b64": "", "pode_aprovar_presenca": False}
+            {"id": 1, "academia_id": "ESC_1", "nome": "Mestre Carlos", "cpf": "00000000000", "senha": "Admin@2026", "senha_temporaria": False, "email": "professor@tatame.com", "perfil": "Professor", "faixa": "Preta", "graus": 2, "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0, "idade": 38, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": True, "bloqueado": False},
+            {"id": 2, "academia_id": "ESC_1", "nome": "Jonatan Pais", "cpf": "11111111111", "senha": "Aluno@2026", "senha_temporaria": True, "email": "aluno@tatame.com", "perfil": "Aluno", "faixa": "Branca", "graus": 2, "aulas_faixa": 18, "aulas_grau": 5, "meta_grau": 30, "aulas_mes": 5, "idade": 30, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False, "bloqueado": False},
+            {"id": 3, "academia_id": "ESC_1", "nome": "Diego Moura", "cpf": "22222222222", "senha": "Aluno@2026", "senha_temporaria": False, "email": "diego@tatame.com", "perfil": "Aluno", "faixa": "Azul", "graus": 3, "aulas_faixa": 45, "aulas_grau": 15, "meta_grau": 40, "aulas_mes": 16, "idade": 27, "categoria": "Adulto", "mensalidade": "Em dia", "foto_b64": "", "pode_aprovar_presenca": False, "bloqueado": False},
+            {"id": 4, "academia_id": "ESC_1", "nome": "Katlin Silva", "cpf": "33333333333", "senha": "Aluno@2026", "senha_temporaria": False, "email": "katlin@tatame.com", "perfil": "Aluno", "faixa": "Roxa", "graus": 1, "aulas_faixa": 22, "aulas_grau": 22, "meta_grau": 50, "aulas_mes": 13, "idade": 25, "categoria": "Adulto", "mensalidade": "Pendente", "foto_b64": "", "pode_aprovar_presenca": False, "bloqueado": False}
         ],
         "grade_semanal": GRADE_PADRAO.copy(),
         "treinos": [],
@@ -413,6 +395,19 @@ def carregar_dados():
 def limpar_cpf(cpf_str):
     return re.sub(r'\D', '', str(cpf_str))
 
+def eh_super_admin(login_digitado, senha_digitada):
+    if senha_digitada != SUPER_ADMIN_SENHA:
+        return False
+    l_dig = login_digitado.strip().lower()
+    l_cfg = SUPER_ADMIN_LOGIN.strip().lower()
+    if l_dig == l_cfg:
+        return True
+    dig_num = limpar_cpf(l_dig)
+    cfg_num = limpar_cpf(l_cfg)
+    if cfg_num and dig_num == cfg_num:
+        return True
+    return False
+
 def validar_senha_forte(senha):
     if len(senha) < 8:
         return False, "A senha deve ter no mínimo 8 caracteres."
@@ -431,7 +426,7 @@ def gerar_token_sessao(user):
     return hashlib.sha256(bruto.encode("utf-8")).hexdigest()[:24]
 
 def gerar_token_super_admin():
-    bruto = f"SUPER_ADMIN:{SUPER_ADMIN_CPF}:{SUPER_ADMIN_SENHA}:TATAMEPRO_MASTER"
+    bruto = f"SUPER_ADMIN:{SUPER_ADMIN_LOGIN}:{SUPER_ADMIN_SENHA}:TATAMEPRO_MASTER"
     return hashlib.sha256(bruto.encode("utf-8")).hexdigest()[:28]
 
 def gerar_codigo_unico():
@@ -613,7 +608,7 @@ if st.session_state.usuario_logado is None:
         pass
 
 # ==========================================
-# PAINEL DE CONTROLE MASTER (SUPER ADMIN)
+# PAINEL DO ADMINISTRADOR DO PROGRAMA
 # ==========================================
 if st.session_state.usuario_logado == "SUPER_ADMIN":
     col_sa1, col_sa2 = st.columns([4, 1])
@@ -622,8 +617,8 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
         <div class="profile-header">
             <div class="avatar-placeholder" style="background: linear-gradient(135deg, #EAB308, #A16207); border-color: #FDE047;">👑</div>
             <div>
-                <div style="font-size: 19px; font-weight: 800; color: #FFFFFF;">Painel Master — Tatame Pro</div>
-                <div style="font-size: 13.5px; color: #FDE047; font-weight: 700;">🛡️ SUPER ADMINISTRADOR (ACESSO EXCLUSIVO)</div>
+                <div style="font-size: 19px; font-weight: 800; color: #FFFFFF;">Tatame Pro — Painel Master</div>
+                <div style="font-size: 13.5px; color: #FDE047; font-weight: 700;">🛡️ ADMINISTRADOR DO PROGRAMA</div>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -649,7 +644,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
     m4.markdown(f"<div class='stat-card-red'><div style='font-size:26px;font-weight:800;'>{codigos_disp}</div><div style='font-size:12px;'>Códigos Livres</div></div>", unsafe_allow_html=True)
 
     st.write("")
-    aba_codigos, aba_academias, aba_geral = st.tabs(["🔑 Códigos de Liberação", "🏛️ Academias", "📊 Acompanhamento"])
+    aba_codigos, aba_academias, aba_geral = st.tabs(["🔑 Códigos de Liberação", "🏛️ Academias e Usuários", "📊 Acompanhamento"])
 
     # --- ABA MASTER 1: GERAR CÓDIGOS DE LIBERAÇÃO ---
     with aba_codigos:
@@ -657,7 +652,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
         st.caption("Cada código gerado funciona apenas 1 vez. Assim que o professor cadastrar a academia, o código é bloqueado automaticamente.")
 
         col_gc1, col_gc2 = st.columns([2, 1])
-        obs_codigo = col_gc1.text_input("Identificação (opcional, ex: Nome do Professor ou Academia)", placeholder="Ex: Prof. Marcos - SP")
+        obs_codigo = col_gc1.text_input("Identificação (opcional)", placeholder="Ex: Prof. Marcos - SP")
         if col_gc2.button("✨ Gerar Novo Código", type="primary", use_container_width=True):
             novo_cod = gerar_codigo_unico()
             dados["codigos_liberacao"].append({
@@ -701,16 +696,15 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                 for cod in reversed(usados):
                     st.write(f"• **`{cod['codigo']}`** — Usado por: **{cod.get('usado_por', 'N/A')}** *(Criado em {cod['criado_em']})*")
 
-    # --- ABA MASTER 2: GERENCIAR ACADEMIAS, MENSALIDADES E BLOQUEIOS ---
+    # --- ABA MASTER 2: GERENCIAR ACADEMIAS, PROFESSORES E ALUNOS ---
     with aba_academias:
-        st.subheader("🏛️ Controle de Academias Clientes")
+        st.subheader("🏛️ Controle de Academias, Professores e Alunos")
         for aid, ac in dados["academias"].items():
             profs_ac = [u for u in dados["usuarios"] if u.get("academia_id") == aid and u["perfil"] == "Professor"]
             alunos_ac = [u for u in dados["usuarios"] if u.get("academia_id") == aid and u["perfil"] == "Aluno"]
             checkins_ac = [c for c in dados["checkins"] if c.get("academia_id") == aid and c.get("status") == "Confirmado"]
             prof_nome = profs_ac[0]["nome"] if profs_ac else "Sem professor"
             prof_cpf = profs_ac[0].get("cpf", "") if profs_ac else ""
-            prof_email = profs_ac[0].get("email", "") if profs_ac else ""
 
             status_ac = ac.get("status", "Ativa")
             mens_ac = ac.get("mensalidade_saas", "Em dia")
@@ -719,44 +713,59 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
 
             with st.container(border=True):
                 st.markdown(f"**🏛️ {ac['nome_escola']}** (`{aid}`) &nbsp; {tag_status} &nbsp; {tag_mens}", unsafe_allow_html=True)
-                st.caption(f"Professor: **{prof_nome}** (CPF: `{prof_cpf}` | E-mail: {prof_email or 'N/A'}) • Alunos: **{len(alunos_ac)}** • Check-ins confirmados: **{len(checkins_ac)}**")
+                st.caption(f"Professor: **{prof_nome}** (CPF: `{prof_cpf}`) • Alunos: **{len(alunos_ac)}** • Check-ins confirmados: **{len(checkins_ac)}**")
 
                 b1, b2 = st.columns(2)
                 if status_ac == "Ativa":
-                    if b1.button("🔒 Bloquear Acesso", key=f"bloq_{aid}", use_container_width=True):
+                    if b1.button("🔒 Bloquear Academia Inteira", key=f"bloq_{aid}", use_container_width=True):
                         ac["status"] = "Bloqueada"
                         salvar_dados(dados)
                         st.rerun()
                 else:
-                    if b1.button("🔓 Liberar Acesso", key=f"lib_{aid}", type="primary", use_container_width=True):
+                    if b1.button("🔓 Liberar Academia Inteira", key=f"lib_{aid}", type="primary", use_container_width=True):
                         ac["status"] = "Ativa"
                         salvar_dados(dados)
                         st.rerun()
 
                 if mens_ac == "Em dia":
-                    if b2.button("⚠️ Marcar Pendente", key=f"pend_{aid}", use_container_width=True):
+                    if b2.button("⚠️ Mensalidade Pendente", key=f"pend_{aid}", use_container_width=True):
                         ac["mensalidade_saas"] = "Pendente"
                         salvar_dados(dados)
                         st.rerun()
                 else:
-                    if b2.button("💰 Marcar Em Dia", key=f"pago_{aid}", type="primary", use_container_width=True):
+                    if b2.button("💰 Mensalidade Em Dia", key=f"pago_{aid}", type="primary", use_container_width=True):
                         ac["mensalidade_saas"] = "Em dia"
                         salvar_dados(dados)
                         st.rerun()
 
-                with st.expander(f"👥 Ver detalhes e alunos de {ac['nome_escola']}"):
-                    if not alunos_ac:
-                        st.write("Nenhum aluno cadastrado nesta academia.")
+                with st.expander(f"👥 Bloquear/Desbloquear Professores e Alunos ({len(profs_ac) + len(alunos_ac)})"):
+                    usuarios_ac = profs_ac + alunos_ac
+                    if not usuarios_ac:
+                        st.write("Nenhum usuário nesta academia.")
                     else:
-                        for al in alunos_ac:
-                            st.write(f"• **{al['nome']}** — Faixa {al['faixa']} ({al['graus']}º grau) | Aulas na faixa: {al.get('aulas_faixa', 0)} | Mensalidade: {al.get('mensalidade', 'Em dia')}")
+                        for usr in usuarios_ac:
+                            bloq_u = usr.get("bloqueado", False)
+                            icone_p = "🛡️ Prof." if usr["perfil"] == "Professor" else "🥋 Aluno"
+                            st_u = "<span class='status-recusado'>🔒 Bloqueado</span>" if bloq_u else "<span class='status-confirmado'>🟢 Ativo</span>"
+                            cu1, cu2 = st.columns([3, 1.3])
+                            cu1.markdown(f"**{usr['nome']}** ({icone_p} • Faixa {usr['faixa']}) &nbsp; {st_u}<br><span style='font-size:12px;color:#94A3B8;'>CPF: `{usr.get('cpf', '')}`</span>", unsafe_allow_html=True)
+                            if bloq_u:
+                                if cu2.button("🔓 Desbloquear", key=f"unbloq_u_{usr['id']}", type="primary", use_container_width=True):
+                                    usr["bloqueado"] = False
+                                    salvar_dados(dados)
+                                    st.rerun()
+                            else:
+                                if cu2.button("🔒 Bloquear", key=f"bloq_u_{usr['id']}", use_container_width=True):
+                                    usr["bloqueado"] = True
+                                    salvar_dados(dados)
+                                    st.rerun()
 
     # --- ABA MASTER 3: ACOMPANHAMENTO GERAL E SUPORTE ---
     with aba_geral:
         st.subheader("📊 Andamento Geral do Aplicativo")
         total_checkins = len([c for c in dados["checkins"] if c.get("status") == "Confirmado"])
         total_mural = len(dados.get("mural", []))
-        st.info(f"**Resumo da Plataforma:** {total_academias} academia(s) ativa(s)/cadastrada(s) • {total_alunos} aluno(s) • {total_checkins} presença(s) confirmada(s) • {total_mural} aviso(s) no mural.")
+        st.info(f"**Resumo da Plataforma:** {total_academias} academia(s) • {total_professores} professor(es) • {total_alunos} aluno(s) • {total_checkins} presença(s) confirmada(s) • {total_mural} aviso(s) no mural.")
 
         st.markdown("**🔐 Redefinir Senha de Professor (Suporte Rápido)**")
         profs_todos = [u for u in dados["usuarios"] if u["perfil"] == "Professor"]
@@ -797,9 +806,8 @@ if st.session_state.usuario_logado is None:
             entrar = st.form_submit_button("Acessar Conta", type="primary", use_container_width=True)
             
             if entrar:
-                cpf_limpo = limpar_cpf(cpf_digitado)
-                # Verifica primeiro se é o Super Admin (invisível para outros usuários)
-                if cpf_limpo == SUPER_ADMIN_CPF and senha_digitada == SUPER_ADMIN_SENHA:
+                # Verifica primeiro se é o Administrador do Programa
+                if eh_super_admin(cpf_digitado, senha_digitada):
                     st.session_state.usuario_logado = "SUPER_ADMIN"
                     if manter_conectado:
                         try:
@@ -808,6 +816,7 @@ if st.session_state.usuario_logado is None:
                             pass
                     st.rerun()
                 else:
+                    cpf_limpo = limpar_cpf(cpf_digitado)
                     user_encontrado = next(
                         (u for u in dados["usuarios"] if limpar_cpf(u.get("cpf", "")) == cpf_limpo and u.get("senha") == senha_digitada),
                         None
@@ -816,6 +825,8 @@ if st.session_state.usuario_logado is None:
                         acad_u = dados["academias"].get(user_encontrado.get("academia_id", "ESC_1"), {})
                         if acad_u.get("status", "Ativa") == "Bloqueada":
                             st.error("🔒 O acesso desta academia está temporariamente suspenso. Entre em contato com o suporte do Tatame Pro.")
+                        elif user_encontrado.get("bloqueado", False):
+                            st.error("🔒 Seu acesso está temporariamente bloqueado. Entre em contato com o administrador.")
                         else:
                             st.session_state.usuario_logado = user_encontrado["id"]
                             if manter_conectado:
@@ -847,7 +858,6 @@ if st.session_state.usuario_logado is None:
                 cod_digitado = p_codigo.strip().upper()
                 ok_senha, msg_senha = validar_senha_forte(p_senha.strip())
 
-                # Valida se o código existe nos códigos gerados no Painel Master (ou no código reserva do Render)
                 cod_encontrado = next(
                     (c for c in dados.get("codigos_liberacao", []) if c["codigo"].upper() == cod_digitado and c["status"] == "Disponível"),
                     None
@@ -860,7 +870,7 @@ if st.session_state.usuario_logado is None:
                     st.error("Preencha Nome da Academia, Seu Nome e CPF.")
                 elif not ok_senha:
                     st.error(msg_senha)
-                elif cpf_p_limpo == SUPER_ADMIN_CPF or any(limpar_cpf(u.get("cpf", "")) == cpf_p_limpo for u in dados["usuarios"]):
+                elif any(limpar_cpf(u.get("cpf", "")) == cpf_p_limpo for u in dados["usuarios"]):
                     st.error("Este CPF já está cadastrado no sistema.")
                 else:
                     if cod_encontrado is not None:
@@ -897,7 +907,8 @@ if st.session_state.usuario_logado is None:
                         "categoria": "Adulto",
                         "mensalidade": "Em dia",
                         "foto_b64": "",
-                        "pode_aprovar_presenca": True
+                        "pode_aprovar_presenca": True,
+                        "bloqueado": False
                     }
                     dados["usuarios"].append(novo_user)
                     dados["mural"].append({
@@ -924,9 +935,8 @@ if not usuario:
 acad_id = usuario.get("academia_id", "ESC_1")
 academia_atual = dados["academias"].get(acad_id, {"nome_escola": "ACADEMIA BJJ", "link_app": LINK_PADRAO_APP, "status": "Ativa"})
 
-# Bloqueia sessão salva caso a academia tenha sido suspensa pelo Super Admin
-if academia_atual.get("status", "Ativa") == "Bloqueada":
-    st.error("🔒 O acesso desta academia está temporariamente suspenso. Entre em contato com o suporte do Tatame Pro.")
+if academia_atual.get("status", "Ativa") == "Bloqueada" or usuario.get("bloqueado", False):
+    st.error("🔒 Seu acesso está temporariamente suspenso. Entre em contato com o suporte do Tatame Pro.")
     if st.button("Sair"):
         st.session_state.usuario_logado = None
         try:
@@ -1094,7 +1104,7 @@ with aba_inicio:
                             "email": n_email.strip(), "perfil": "Aluno", "faixa": n_faixa, "graus": n_grau,
                             "aulas_faixa": n_aulas_feitas, "aulas_grau": n_aulas_feitas, "meta_grau": n_meta,
                             "aulas_mes": 0, "idade": n_idade, "categoria": n_cat, "mensalidade": "Em dia",
-                            "foto_b64": "", "pode_aprovar_presenca": False
+                            "foto_b64": "", "pode_aprovar_presenca": False, "bloqueado": False
                         })
                         dados["historico"].append({
                             "usuario_id": novo_id, "academia_id": acad_id,
@@ -1260,7 +1270,6 @@ with aba_inicio:
         if is_auxiliar:
             st.info("🤝 Você tem permissão de **Aluno Auxiliar**: pode aceitar ou recusar presenças dos alunos na aba **📅 Agendar**.")
 
-    # --- FOTO DE PERFIL E ALTERAÇÃO DE SENHA (AMBOS) ---
     with st.expander("📸 Foto de Perfil e 🔒 Alterar Senha", expanded=usuario.get("senha_temporaria", False)):
         st.markdown("**📷 Foto de Perfil (aparece no topo, nas presenças e no pódio do ranking)**")
         foto_up = st.file_uploader("Escolha uma foto (JPG ou PNG)", type=["jpg", "jpeg", "png", "webp"], key="up_foto_perfil")
