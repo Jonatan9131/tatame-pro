@@ -18,10 +18,22 @@ try:
 except ImportError:
     PIL_DISPONIVEL = False
 
-st.set_page_config(page_title="Tatame Pro", page_icon="🥋", layout="centered")
+def obter_caminho_logo():
+    for nome in ["logo.jpg", "logo.jpeg", "logo.png"]:
+        if os.path.exists(nome):
+            return nome
+    return None
 
-# Código mestre entregue ao Professor que assinar o aplicativo
-CODIGO_LIBERACAO_SAAS = "TATAME2026"
+LOGO_PATH = obter_caminho_logo()
+
+st.set_page_config(
+    page_title="Tatame Pro",
+    page_icon=LOGO_PATH if LOGO_PATH else "🥋",
+    layout="centered"
+)
+
+# Código mestre entregue ao Professor que assinar o aplicativo (pode ser alterado nas variáveis do Render)
+CODIGO_LIBERACAO_SAAS = os.environ.get("CODIGO_LIBERACAO_SAAS", "TATAME2026").strip().upper()
 
 st.markdown("""
 <style>
@@ -213,6 +225,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 DB_FILE = "dados_tatame.json"
+LINK_PADRAO_APP = "https://tatameprobjj.com.br"
 
 DIAS_SEMANA = [
     "Segunda-feira", "Terça-feira", "Quarta-feira",
@@ -265,7 +278,7 @@ def normalizar_estrutura(dados):
         dados["academias"] = {
             "ESC_1": {
                 "nome_escola": nome_antigo,
-                "link_app": dados.get("config", {}).get("link_app", "https://tatamepro.streamlit.app"),
+                "link_app": dados.get("config", {}).get("link_app", LINK_PADRAO_APP),
                 "email_remetente": dados.get("config", {}).get("email_remetente", ""),
                 "senha_app_gmail": dados.get("config", {}).get("senha_app_gmail", "")
             }
@@ -290,7 +303,7 @@ def criar_dados_iniciais():
         "academias": {
             "ESC_1": {
                 "nome_escola": "TREVUS MARTIAL ARTS",
-                "link_app": "https://tatamepro.streamlit.app",
+                "link_app": LINK_PADRAO_APP,
                 "email_remetente": "",
                 "senha_app_gmail": ""
             }
@@ -358,7 +371,6 @@ def carregar_dados():
                 if linhas and isinstance(linhas, list) and "dados" in linhas[0]:
                     return normalizar_estrutura(linhas[0]["dados"])
                 else:
-                    # Primeira vez no Supabase: inicializa com dados locais (se houver) ou padrão
                     if os.path.exists(DB_FILE):
                         with open(DB_FILE, "r", encoding="utf-8") as f:
                             iniciais = normalizar_estrutura(json.load(f))
@@ -570,14 +582,19 @@ if st.session_state.usuario_logado is None:
 
 # --- TELA DE ACESSO (LOGIN OU NOVA ACADEMIA) ---
 if st.session_state.usuario_logado is None:
-    st.title("🥋 Tatame Pro")
-    st.caption("Sistema de Gestão para Academias de Jiu-Jitsu")
+    if LOGO_PATH:
+        _, col_logo, _ = st.columns([1.2, 2, 1.2])
+        with col_logo:
+            st.image(LOGO_PATH, use_container_width=True)
+    else:
+        st.title("Tatame Pro")
+        st.caption("Sistema de Gestão para Academias de Jiu-Jitsu")
     
     tab_entrar, tab_nova_academia = st.tabs(["🔑 Entrar na Conta", "🏛️ Criar Academia (Professor)"])
     
     with tab_entrar:
         with st.form("form_login"):
-            cpf_digitado = st.text_input("CPF (somente números ou com pontos)", placeholder="Ex: 000.000.000-00")
+            cpf_digitado = st.text_input("CPF (somente números ou com pontos)", placeholder="000.000.000-00")
             senha_digitada = st.text_input("Senha", type="password", placeholder="Digite sua senha")
             manter_conectado = st.checkbox("Salvar meu acesso neste dispositivo (não pedir senha novamente)", value=True)
             entrar = st.form_submit_button("Acessar Conta", type="primary", use_container_width=True)
@@ -598,32 +615,27 @@ if st.session_state.usuario_logado is None:
                     st.rerun()
                 else:
                     st.error("CPF ou senha incorretos. Se você é aluno, peça seu cadastro ao seu Professor.")
-                    
-        with st.expander("ℹ️ Dados de Teste Inicial"):
-            st.write("**Professor (Trevus):** CPF `00000000000` | Senha `Admin@2026`")
-            st.write("**Aluno (Jonatan):** CPF `11111111111` | Senha `Aluno@2026`")
-            st.write("**Código de Liberação p/ Nova Academia:** `TATAME2026`")
 
     with tab_nova_academia:
         st.subheader("Cadastrar Nova Academia")
-        st.caption("A senha deve conter no mínimo 8 caracteres: 1 maiúscula, 1 minúscula, 1 número e 1 símbolo (ex: `Tatame@2026`).")
+        st.caption("A senha deve conter no mínimo 8 caracteres: 1 maiúscula, 1 minúscula, 1 número e 1 símbolo.")
         with st.form("form_criar_academia"):
-            p_escola = st.text_input("Nome da Sua Academia / Equipe *", placeholder="Ex: Gracie Barra Centro")
-            p_nome = st.text_input("Seu Nome Completo (Professor Responsável) *", placeholder="Ex: Mestre Rodrigo")
+            p_escola = st.text_input("Nome da Sua Academia / Equipe *", placeholder="")
+            p_nome = st.text_input("Seu Nome Completo (Professor Responsável) *", placeholder="")
             col_p1, col_p2 = st.columns(2)
             p_cpf = col_p1.text_input("Seu CPF (será seu login) *", placeholder="000.000.000-00")
-            p_email = col_p2.text_input("Seu E-mail *", placeholder="professor@email.com")
+            p_email = col_p2.text_input("Seu E-mail *", placeholder="")
             
             col_p3, col_p4, col_p5 = st.columns(3)
             p_graus = col_p3.number_input("Graus na Preta", 0, 6, 0)
-            p_senha = col_p4.text_input("Crie sua Senha *", type="password", placeholder="Ex: Forte@123")
-            p_codigo = col_p5.text_input("Código de Liberação *", type="password", placeholder="TATAME2026")
+            p_senha = col_p4.text_input("Crie sua Senha *", type="password", placeholder="")
+            p_codigo = col_p5.text_input("Código de Liberação *", type="password", placeholder="Digite o código")
             
             if st.form_submit_button("Criar Minha Academia e Entrar", type="primary", use_container_width=True):
                 cpf_p_limpo = limpar_cpf(p_cpf)
                 ok_senha, msg_senha = validar_senha_forte(p_senha.strip())
                 if p_codigo.strip().upper() != CODIGO_LIBERACAO_SAAS:
-                    st.error("Código de liberação inválido. Para testar, digite: TATAME2026")
+                    st.error("Código de liberação inválido. Solicite um código válido ao suporte do Tatame Pro.")
                 elif not p_escola.strip() or not p_nome.strip() or not cpf_p_limpo:
                     st.error("Preencha Nome da Academia, Seu Nome e CPF.")
                 elif not ok_senha:
@@ -634,7 +646,7 @@ if st.session_state.usuario_logado is None:
                     novo_acad_id = f"ESC_{len(dados['academias']) + 1}"
                     dados["academias"][novo_acad_id] = {
                         "nome_escola": p_escola.strip().upper(),
-                        "link_app": "https://tatamepro.streamlit.app",
+                        "link_app": LINK_PADRAO_APP,
                         "email_remetente": "",
                         "senha_app_gmail": ""
                     }
@@ -683,7 +695,7 @@ if not usuario:
     st.rerun()
 
 acad_id = usuario.get("academia_id", "ESC_1")
-academia_atual = dados["academias"].get(acad_id, {"nome_escola": "ACADEMIA BJJ", "link_app": "https://tatamepro.streamlit.app"})
+academia_atual = dados["academias"].get(acad_id, {"nome_escola": "ACADEMIA BJJ", "link_app": LINK_PADRAO_APP})
 is_prof = usuario["perfil"] == "Professor"
 is_auxiliar = (not is_prof) and usuario.get("pode_aprovar_presenca", False)
 pode_aprovar = is_prof or is_auxiliar
@@ -792,7 +804,7 @@ with aba_inicio:
                 st.rerun()
             st.markdown("---")
             novo_nome = st.text_input("Nome da Academia:", value=academia_atual["nome_escola"])
-            novo_link = st.text_input("Link do Aplicativo:", value=academia_atual.get("link_app", "https://tatamepro.streamlit.app"))
+            novo_link = st.text_input("Link do Aplicativo:", value=academia_atual.get("link_app", LINK_PADRAO_APP))
             st.caption("📧 **Disparo automático por Gmail** (envia o acesso para o aluno e uma cópia para você ao cadastrar):")
             col_em1, col_em2 = st.columns(2)
             em_rem = col_em1.text_input("Gmail Remetente", value=academia_atual.get("email_remetente", ""))
@@ -810,8 +822,8 @@ with aba_inicio:
             with st.form("form_novo_aluno"):
                 n_nome = st.text_input("Nome Completo do Aluno *")
                 col_doc1, col_doc2 = st.columns(2)
-                n_cpf = col_doc1.text_input("CPF do Aluno (login) *", placeholder="123.456.789-00")
-                n_email = col_doc2.text_input("E-mail do Aluno *", placeholder="aluno@email.com")
+                n_cpf = col_doc1.text_input("CPF do Aluno (login) *", placeholder="000.000.000-00")
+                n_email = col_doc2.text_input("E-mail do Aluno *", placeholder="")
                 
                 col_s1, col_s2, col_s3 = st.columns(3)
                 n_senha_temp = col_s1.text_input("Senha Temporária *", value="Tatame@2026", help="Mín. 8 caracteres: maiúscula, minúscula, número e símbolo")
@@ -858,7 +870,7 @@ with aba_inicio:
                         enviado, msg_email = enviar_emails_cadastro(
                             n_email.strip(), usuario.get("email", ""), n_nome.strip(), cpf_limpo,
                             n_senha_temp.strip(), academia_atual["nome_escola"],
-                            academia_atual.get("link_app", "https://tatamepro.streamlit.app"),
+                            academia_atual.get("link_app", LINK_PADRAO_APP),
                             academia_atual.get("email_remetente", ""), academia_atual.get("senha_app_gmail", "")
                         )
                         
@@ -870,7 +882,7 @@ with aba_inicio:
                         
                         texto_wa = (
                             f"🥋 Bem-vindo à {academia_atual['nome_escola']}!\n\n"
-                            f"Acesse o aplicativo Tatame Pro:\n{academia_atual.get('link_app', 'https://tatamepro.streamlit.app')}\n\n"
+                            f"Acesse o aplicativo Tatame Pro:\n{academia_atual.get('link_app', LINK_PADRAO_APP)}\n\n"
                             f"CPF: {cpf_limpo}\nSenha temporária: {n_senha_temp.strip()}\n"
                             f"(Ao entrar, troque sua senha por segurança). Oss!"
                         )
@@ -1032,7 +1044,7 @@ with aba_inicio:
         st.markdown("**🔒 Alterar Minha Senha** *(mín. 8 caracteres: maiúscula, minúscula, número e símbolo)*")
         with st.form("form_trocar_senha"):
             senha_atual = st.text_input("Senha Atual", type="password")
-            nova_senha = st.text_input("Nova Senha Pessoal", type="password", placeholder="Ex: MinhaSenha@2026")
+            nova_senha = st.text_input("Nova Senha Pessoal", type="password", placeholder="")
             conf_senha = st.text_input("Confirme a Nova Senha", type="password")
             if st.form_submit_button("Salvar Nova Senha", type="primary", use_container_width=True):
                 ok_s, msg_s = validar_senha_forte(nova_senha.strip())
