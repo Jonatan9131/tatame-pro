@@ -40,6 +40,15 @@ SUPER_ADMIN_SENHA = os.environ.get("SUPER_ADMIN_SENHA", "Master@2026").strip()
 # Código mestre opcional de reserva
 CODIGO_LIBERACAO_SAAS = os.environ.get("CODIGO_LIBERACAO_SAAS", "").strip().upper()
 
+# Planos pré-configurados do Tatame Pro (você pode ajustar o valor na hora de salvar se quiser)
+PLANOS_SAAS = {
+    "Iniciante Mensal (até 50 alunos)": {"ciclo": "Mensal", "valor": 59.90, "dias": 30},
+    "Iniciante Anual (Pague 10, Leve 12)": {"ciclo": "Anual", "valor": 599.00, "dias": 365},
+    "Pro Mensal (Ilimitado)": {"ciclo": "Mensal", "valor": 119.90, "dias": 30},
+    "Pro Anual (Pague 10, Leve 12)": {"ciclo": "Anual", "valor": 1199.00, "dias": 365},
+    "Personalizado": {"ciclo": "Mensal", "valor": 49.90, "dias": 30}
+}
+
 st.markdown("""
 <style>
     .block-container {
@@ -241,15 +250,12 @@ FAIXAS_INFANTIS = [
 ]
 FAIXAS_ADULTO = ["Branca", "Azul", "Roxa", "Marrom", "Preta"]
 
-# (CSS background, cor do texto, cor da ponteira)
 CORES_FAIXA = {
-    # Adulto / Juvenil
     "Branca": ("#F8FAFC", "#0F172A", "#0F172A"),
     "Azul": ("#2563EB", "#FFFFFF", "#0F172A"),
     "Roxa": ("#7C3AED", "#FFFFFF", "#0F172A"),
     "Marrom": ("#78350F", "#FFFFFF", "#0F172A"),
     "Preta": ("#1E293B", "#FFFFFF", "#DC2626"),
-    # Infantil (CBJJ / IBJJF)
     "Cinza e Branca": ("linear-gradient(180deg, #9CA3AF 0%, #9CA3AF 36%, #FFFFFF 36%, #FFFFFF 64%, #9CA3AF 64%, #9CA3AF 100%)", "#0F172A", "#0F172A"),
     "Cinza": ("#9CA3AF", "#0F172A", "#0F172A"),
     "Cinza e Preta": ("linear-gradient(180deg, #9CA3AF 0%, #9CA3AF 36%, #111827 36%, #111827 64%, #9CA3AF 64%, #9CA3AF 100%)", "#FFFFFF", "#0F172A"),
@@ -276,14 +282,6 @@ def max_graus_por_categoria(categoria, faixa=""):
         return 8
     return 4
 
-GRADE_PADRAO = [
-    {"id": 1, "academia_id": "ESC_1", "dia_semana": 0, "horario": "19:30", "turma": "Iniciante / Intermediário"},
-    {"id": 2, "academia_id": "ESC_1", "dia_semana": 2, "horario": "19:30", "turma": "Iniciante / Intermediário"},
-    {"id": 3, "academia_id": "ESC_1", "dia_semana": 3, "horario": "19:30", "turma": "Treino Livre"},
-    {"id": 4, "academia_id": "ESC_1", "dia_semana": 3, "horario": "20:30", "turma": "No-Gi (Sem Kimono)"},
-    {"id": 5, "academia_id": "ESC_1", "dia_semana": 4, "horario": "19:30", "turma": "Treino Livre"}
-]
-
 # ==========================================
 # CONEXÃO COM SUPABASE (NUVEM)
 # ==========================================
@@ -306,10 +304,11 @@ def headers_supabase(key, extra=None):
         h.update(extra)
     return h
 
-def verificar_expiracao_testes(dados):
-    """Bloqueia automaticamente academias de teste 24h que já venceram."""
+def verificar_vencimentos_e_testes(dados):
+    """Bloqueia testes 24h expirados e marca como Pendente academias com pagamento vencido."""
     alterou = False
     agora = datetime.now()
+    hoje = date.today()
     for aid, ac in dados.get("academias", {}).items():
         if ac.get("tipo_plano") == "Teste 24h" and ac.get("expira_em") and ac.get("status", "Ativa") == "Ativa":
             try:
@@ -317,6 +316,14 @@ def verificar_expiracao_testes(dados):
                 if agora >= dt_exp:
                     ac["status"] = "Bloqueada"
                     ac["mensalidade_saas"] = "Teste Expirado"
+                    alterou = True
+            except Exception:
+                pass
+        elif ac.get("tipo_plano", "Definitivo") == "Definitivo" and ac.get("proximo_vencimento"):
+            try:
+                dt_venc = datetime.strptime(ac["proximo_vencimento"], "%Y-%m-%d").date()
+                if hoje > dt_venc and ac.get("mensalidade_saas") == "Em dia":
+                    ac["mensalidade_saas"] = "Pendente"
                     alterou = True
             except Exception:
                 pass
@@ -336,6 +343,11 @@ def normalizar_estrutura(dados):
         ac.setdefault("link_app", LINK_PADRAO_APP)
         ac.setdefault("email_remetente", "")
         ac.setdefault("senha_app_gmail", "")
+        # Campos financeiros
+        ac.setdefault("plano_nome", "Iniciante Mensal (até 50 alunos)")
+        ac.setdefault("ciclo_cobranca", "Mensal")
+        ac.setdefault("valor_plano", 59.90)
+        ac.setdefault("proximo_vencimento", "")
 
     dados.setdefault("codigos_liberacao", [])
     for c in dados["codigos_liberacao"]:
@@ -406,7 +418,7 @@ def carregar_dados():
                 linhas = resp.json()
                 if linhas and isinstance(linhas, list) and "dados" in linhas[0]:
                     d = normalizar_estrutura(linhas[0]["dados"])
-                    return verificar_expiracao_testes(d)
+                    return verificar_vencimentos_e_testes(d)
                 else:
                     if os.path.exists(DB_FILE):
                         with open(DB_FILE, "r", encoding="utf-8") as f:
@@ -421,7 +433,7 @@ def carregar_dados():
     if os.path.exists(DB_FILE):
         with open(DB_FILE, "r", encoding="utf-8") as f:
             d = normalizar_estrutura(json.load(f))
-            return verificar_expiracao_testes(d)
+            return verificar_vencimentos_e_testes(d)
 
     iniciais = criar_dados_iniciais()
     salvar_dados(iniciais)
@@ -479,6 +491,12 @@ def excluir_usuario_individual(dados, uid):
     dados["historico"] = [h for h in dados["historico"] if h.get("usuario_id") != uid]
     dados["notificacoes"] = [n for n in dados["notificacoes"] if n.get("usuario_id") != uid]
     dados["alertas_prof"] = [a for a in dados["alertas_prof"] if a.get("usuario_id") != uid]
+
+def formatar_reais(valor):
+    try:
+        return f"R$ {float(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    except Exception:
+        return "R$ 0,00"
 
 def processar_foto_upload(uploaded_file):
     if uploaded_file is None:
@@ -671,6 +689,30 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                 pass
             st.rerun()
 
+    # --- ALERTAS AUTOMÁTICOS DE VENCIMENTO E PENDÊNCIAS ---
+    hoje_dt = date.today()
+    vencidas_lista = []
+    vencendo_lista = []
+    for aid, ac in dados["academias"].items():
+        if ac.get("tipo_plano", "Definitivo") == "Definitivo" and ac.get("proximo_vencimento"):
+            try:
+                dt_v = datetime.strptime(ac["proximo_vencimento"], "%Y-%m-%d").date()
+                diff_dias = (dt_v - hoje_dt).days
+                val_fmt = formatar_reais(ac.get("valor_plano", 0))
+                ciclo_txt = ac.get("ciclo_cobranca", "Mensal")
+                if diff_dias < 0:
+                    vencidas_lista.append(f"• **{ac['nome_escola']}** ({ciclo_txt} — {val_fmt}): venceu em **{dt_v.strftime('%d/%m/%Y')}** (há {abs(diff_dias)} dia(s))")
+                elif diff_dias <= 5:
+                    quando = "HOJE" if diff_dias == 0 else f"em {diff_dias} dia(s) ({dt_v.strftime('%d/%m/%Y')})"
+                    vencendo_lista.append(f"• **{ac['nome_escola']}** ({ciclo_txt} — {val_fmt}): vence **{quando}**")
+            except Exception:
+                pass
+
+    if vencidas_lista:
+        st.error("🚨 **ACADEMIAS COM PAGAMENTO VENCIDO (PENDENTES):**\n\n" + "\n".join(vencidas_lista))
+    if vencendo_lista:
+        st.warning("⏰ **VENCIMENTOS PRÓXIMOS:**\n\n" + "\n".join(vencendo_lista))
+
     total_academias = len(dados["academias"])
     total_professores = len([u for u in dados["usuarios"] if u["perfil"] == "Professor"])
     total_alunos = len([u for u in dados["usuarios"] if u["perfil"] == "Aluno"])
@@ -683,7 +725,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
     m4.markdown(f"<div class='stat-card-red'><div style='font-size:26px;font-weight:800;'>{codigos_disp}</div><div style='font-size:12px;'>Códigos Livres</div></div>", unsafe_allow_html=True)
 
     st.write("")
-    aba_codigos, aba_academias, aba_geral = st.tabs(["🔑 Códigos de Liberação", "🏛️ Academias e Usuários", "📊 Acompanhamento"])
+    aba_codigos, aba_academias, aba_geral = st.tabs(["🔑 Códigos de Liberação", "🏛️ Academias e Financeiro", "📊 Acompanhamento"])
 
     # --- ABA MASTER 1: GERAR CÓDIGOS DE LIBERAÇÃO (DEFINITIVO OU TESTE 24H) ---
     with aba_codigos:
@@ -741,9 +783,9 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                 for cod in reversed(usados):
                     st.write(f"• **`{cod['codigo']}`** ({cod.get('tipo', 'Definitivo')}) — Usado por: **{cod.get('usado_por', 'N/A')}** *(Criado em {cod['criado_em']})*")
 
-    # --- ABA MASTER 2: GERENCIAR ACADEMIAS, PROFESSORES E ALUNOS ---
+    # --- ABA MASTER 2: GERENCIAR ACADEMIAS, PLANOS, FINANCEIRO E USUÁRIOS ---
     with aba_academias:
-        st.subheader("🏛️ Controle de Academias, Professores e Alunos")
+        st.subheader("🏛️ Controle de Academias, Planos e Mensalidades")
         if not dados["academias"]:
             st.info("Nenhuma academia cadastrada no momento.")
         else:
@@ -757,6 +799,18 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                 status_ac = ac.get("status", "Ativa")
                 mens_ac = ac.get("mensalidade_saas", "Em dia")
                 tipo_pl = ac.get("tipo_plano", "Definitivo")
+                plano_nome_atual = ac.get("plano_nome", "Iniciante Mensal (até 50 alunos)")
+                ciclo_atual = ac.get("ciclo_cobranca", "Mensal")
+                valor_atual = float(ac.get("valor_plano", 59.90))
+                venc_str = ac.get("proximo_vencimento", "")
+
+                venc_fmt = "Não definido"
+                if venc_str:
+                    try:
+                        venc_fmt = datetime.strptime(venc_str, "%Y-%m-%d").strftime("%d/%m/%Y")
+                    except Exception:
+                        venc_fmt = venc_str
+
                 expira_txt = ""
                 if tipo_pl == "Teste 24h" and ac.get("expira_em"):
                     try:
@@ -773,7 +827,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                 elif mens_ac == "Em dia":
                     tag_mens = "<span class='status-confirmado'>💰 Em dia</span>"
                 else:
-                    tag_mens = "<span class='status-pendente'>⚠️ Pendente</span>"
+                    tag_mens = "<span class='status-recusado'>⚠️ Pendente</span>"
 
                 with st.container(border=True):
                     ch_ac1, ch_ac2 = st.columns([5, 0.8])
@@ -784,6 +838,11 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                         st.rerun()
 
                     st.caption(f"Professor: **{prof_nome}** (CPF: `{prof_cpf}`) • Alunos: **{len(alunos_ac)}** • Check-ins: **{len(checkins_ac)}**{expira_txt}")
+                    if tipo_pl != "Teste 24h":
+                        st.markdown(
+                            f"<div style='font-size:13.5px; color:#E2E8F0; margin-bottom:8px;'>💳 <b>{plano_nome_atual}</b> &nbsp;|&nbsp; Valor: <b>{formatar_reais(valor_atual)}</b> ({ciclo_atual}) &nbsp;|&nbsp; 📅 Vencimento: <b>{venc_fmt}</b></div>",
+                            unsafe_allow_html=True
+                        )
 
                     b1, b2 = st.columns(2)
                     if status_ac == "Ativa":
@@ -807,17 +866,60 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                             ac["expira_em"] = ""
                             ac["status"] = "Ativa"
                             ac["mensalidade_saas"] = "Em dia"
-                            salvar_dados(dados)
-                            st.rerun()
-                    elif mens_ac == "Em dia":
-                        if b2.button("⚠️ Mensalidade Pendente", key=f"pend_{aid}", use_container_width=True):
-                            ac["mensalidade_saas"] = "Pendente"
+                            ac["proximo_vencimento"] = str(date.today() + timedelta(days=30))
                             salvar_dados(dados)
                             st.rerun()
                     else:
-                        if b2.button("💰 Mensalidade Em Dia", key=f"pago_{aid}", type="primary", use_container_width=True):
+                        dias_renov = 365 if ciclo_atual == "Anual" else 30
+                        txt_renov = "💰 Pagar (+12 Meses)" if ciclo_atual == "Anual" else "💰 Pagar (+30 Dias)"
+                        if b2.button(txt_renov, key=f"pagar_{aid}", type="primary", use_container_width=True):
+                            base_dt = date.today()
+                            if venc_str:
+                                try:
+                                    dt_atual_v = datetime.strptime(venc_str, "%Y-%m-%d").date()
+                                    if dt_atual_v > base_dt:
+                                        base_dt = dt_atual_v
+                                except Exception:
+                                    pass
+                            ac["proximo_vencimento"] = str(base_dt + timedelta(days=dias_renov))
                             ac["mensalidade_saas"] = "Em dia"
+                            ac["status"] = "Ativa"
                             salvar_dados(dados)
+                            st.success(f"Pagamento registrado! Novo vencimento: {(base_dt + timedelta(days=dias_renov)).strftime('%d/%m/%Y')}")
+                            st.rerun()
+
+                    # --- CONFIGURAÇÃO DE PLANO, VALOR E VENCIMENTO ---
+                    with st.expander(f"💳 Configurar Plano, Valor e Vencimento"):
+                        lista_nomes_planos = list(PLANOS_SAAS.keys())
+                        idx_pl = lista_nomes_planos.index(plano_nome_atual) if plano_nome_atual in lista_nomes_planos else 0
+                        novo_plano_sel = st.selectbox("Plano Escolhido:", lista_nomes_planos, index=idx_pl, key=f"sel_pl_{aid}")
+
+                        info_padrao = PLANOS_SAAS[novo_plano_sel]
+                        mudou_plano = (novo_plano_sel != plano_nome_atual)
+                        val_sugerido = info_padrao["valor"] if mudou_plano else valor_atual
+                        ciclo_sugerido = info_padrao["ciclo"] if mudou_plano else ciclo_atual
+
+                        cp1, cp2, cp3 = st.columns(3)
+                        novo_ciclo = cp1.selectbox("Cobrança", ["Mensal", "Anual"], index=0 if ciclo_sugerido == "Mensal" else 1, key=f"ciclo_{aid}")
+                        novo_valor = cp2.number_input("Valor (R$)", min_value=0.0, max_value=50000.0, value=float(val_sugerido), step=10.0, format="%.2f", key=f"val_{aid}")
+
+                        dt_padrao_venc = date.today() + timedelta(days=365 if novo_ciclo == "Anual" else 30)
+                        if venc_str and not mudou_plano:
+                            try:
+                                dt_padrao_venc = datetime.strptime(venc_str, "%Y-%m-%d").date()
+                            except Exception:
+                                pass
+                        nova_dt_venc = cp3.date_input("Próximo Vencimento", value=dt_padrao_venc, key=f"venc_{aid}")
+
+                        if st.button("💾 Salvar Plano e Vencimento", key=f"save_pl_{aid}", type="primary", use_container_width=True):
+                            ac["tipo_plano"] = "Definitivo"
+                            ac["plano_nome"] = novo_plano_sel
+                            ac["ciclo_cobranca"] = novo_ciclo
+                            ac["valor_plano"] = float(novo_valor)
+                            ac["proximo_vencimento"] = str(nova_dt_venc)
+                            ac["mensalidade_saas"] = "Em dia" if nova_dt_venc >= date.today() else "Pendente"
+                            salvar_dados(dados)
+                            st.success("Plano atualizado!")
                             st.rerun()
 
                     with st.expander(f"👥 Professores e Alunos ({len(profs_ac) + len(alunos_ac)}) — Graus, Bloqueio e Exclusão"):
@@ -852,9 +954,17 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
 
     # --- ABA MASTER 3: ACOMPANHAMENTO GERAL E SUPORTE ---
     with aba_geral:
-        st.subheader("📊 Andamento Geral do Aplicativo")
+        st.subheader("📊 Andamento Geral e Financeiro")
         total_checkins = len([c for c in dados["checkins"] if c.get("status") == "Confirmado"])
         total_mural = len(dados.get("mural", []))
+
+        receita_mensal_est = 0.0
+        for aid, ac in dados["academias"].items():
+            if ac.get("status", "Ativa") == "Ativa" and ac.get("tipo_plano", "Definitivo") == "Definitivo":
+                v = float(ac.get("valor_plano", 0))
+                receita_mensal_est += (v / 12.0) if ac.get("ciclo_cobranca") == "Anual" else v
+
+        st.success(f"💰 **Receita Mensal Estimada (academias ativas):** {formatar_reais(receita_mensal_est)}/mês")
         st.info(f"**Resumo da Plataforma:** {total_academias} academia(s) • {total_professores} professor(es) • {total_alunos} aluno(s) • {total_checkins} presença(s) confirmada(s) • {total_mural} aviso(s) no mural.")
 
         st.markdown("**🔐 Redefinir Senha de Professor (Suporte Rápido)**")
@@ -984,6 +1094,10 @@ if st.session_state.usuario_logado is None:
                         "tipo_plano": "Teste 24h" if eh_teste_24h else "Definitivo",
                         "expira_em": expira_iso,
                         "mensalidade_saas": "Teste 24h" if eh_teste_24h else "Em dia",
+                        "plano_nome": "Iniciante Mensal (até 50 alunos)",
+                        "ciclo_cobranca": "Mensal",
+                        "valor_plano": 59.90,
+                        "proximo_vencimento": "" if eh_teste_24h else str(date.today() + timedelta(days=30)),
                         "criada_em": datetime.now().strftime("%d/%m/%Y")
                     }
                     novo_prof_id = max([u["id"] for u in dados["usuarios"]], default=0) + 1
@@ -1053,7 +1167,6 @@ is_auxiliar = (not is_prof) and usuario.get("pode_aprovar_presenca", False)
 pode_aprovar = is_prof or is_auxiliar
 professor_principal = next((u for u in dados["usuarios"] if u["perfil"] == "Professor" and u.get("academia_id") == acad_id), None)
 
-# Aviso discreto se for conta de teste 24h
 if is_prof and academia_atual.get("tipo_plano") == "Teste 24h" and academia_atual.get("expira_em"):
     try:
         dt_e = datetime.fromisoformat(academia_atual["expira_em"])
@@ -1181,7 +1294,6 @@ with aba_inicio:
                 st.rerun()
 
         with st.expander("➕ Cadastrar Novo Aluno (E-mail + WhatsApp)"):
-            # Categoria fora do form para atualizar automaticamente a lista de faixas (Infantil vs Adulto)
             n_cat = st.selectbox("Categoria do Aluno *", CATEGORIAS_OPCOES, index=3, key="cad_cat_aluno")
             opcoes_faixas_cad = faixas_por_categoria(n_cat)
             max_g_cad = max_graus_por_categoria(n_cat)
