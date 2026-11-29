@@ -1822,31 +1822,63 @@ with aba_agendar:
                 salvar_dados(dados)
                 st.rerun()
 
-    if "dia_escolhido_cal" not in st.session_state:
-        st.session_state.dia_escolhido_cal = date.today()
+import calendar
 
-    col_nav1, col_nav2, col_nav3 = st.columns([1, 2, 1])
-    if col_nav1.button("⬅️ Ant.", use_container_width=True):
-        st.session_state.dia_escolhido_cal -= timedelta(days=7)
-        st.rerun()
-    nova_data_picker = col_nav2.date_input("Data", value=st.session_state.dia_escolhido_cal, label_visibility="collapsed", key="data_picker_cal")
-    if nova_data_picker != st.session_state.dia_escolhido_cal:
-        st.session_state.dia_escolhido_cal = nova_data_picker
-        st.rerun()
-    if col_nav3.button("Próx. ➡️", use_container_width=True):
-        st.session_state.dia_escolhido_cal += timedelta(days=7)
-        st.rerun()
+if "dia_escolhido_cal" not in st.session_state:
+    st.session_state.dia_escolhido_cal = date.today()
 
-    inicio_semana = st.session_state.dia_escolhido_cal - timedelta(days=st.session_state.dia_escolhido_cal.weekday())
-    cols_dias = st.columns(7)
-    for i in range(7):
-        dia_atual = inicio_semana + timedelta(days=i)
-        tem_aula = len(obter_aulas_da_data(dia_atual, acad_id)) > 0
-        marcador = "🟢" if tem_aula else "⚪"
-        selecionado = (dia_atual == st.session_state.dia_escolhido_cal)
-        if cols_dias[i].button(f"{DIAS_CURTOS[i]} {dia_atual.day:02d}\n{marcador}", key=f"cal_btn_{dia_atual}", type="primary" if selecionado else "secondary", use_container_width=True):
-            st.session_state.dia_escolhido_cal = dia_atual
-            st.rerun()
+meses_pt = [
+    "", "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+]
+
+dia_ref = st.session_state.dia_escolhido_cal
+ano_cal, mes_cal = dia_ref.year, dia_ref.month
+
+c_prev, c_tit, c_next = st.columns([1, 3, 1])
+if c_prev.button("⬅️", key="cal_mes_ant", use_container_width=True):
+    novo_mes = mes_cal - 1 if mes_cal > 1 else 12
+    novo_ano = ano_cal if mes_cal > 1 else ano_cal - 1
+    st.session_state.dia_escolhido_cal = date(novo_ano, novo_mes, 1)
+    st.rerun()
+
+c_tit.markdown(
+    f"<div style='text-align:center; font-weight:800; font-size:17px; padding-top:6px;'>{meses_pt[mes_cal]} {ano_cal}</div>",
+    unsafe_allow_html=True
+)
+
+if c_next.button("➡️", key="cal_mes_prox", use_container_width=True):
+    novo_mes = mes_cal + 1 if mes_cal < 12 else 1
+    novo_ano = ano_cal if mes_cal < 12 else ano_cal + 1
+    st.session_state.dia_escolhido_cal = date(novo_ano, novo_mes, 1)
+    st.rerun()
+
+dias_cab = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
+cols_cab = st.columns(7)
+for idx, nome_d in enumerate(dias_cab):
+    cols_cab[idx].markdown(
+        f"<div style='text-align:center; font-size:12px; color:#94A3B8; font-weight:700;'>{nome_d}</div>",
+        unsafe_allow_html=True
+    )
+
+for semana in calendar.monthcalendar(ano_cal, mes_cal):
+    cols_sem = st.columns(7)
+    for idx, num_dia in enumerate(semana):
+        if num_dia == 0:
+            cols_sem[idx].write("")
+        else:
+            dt_btn = date(ano_cal, mes_cal, num_dia)
+            tem_aula = len(obter_aulas_da_data(dt_btn, acad_id)) > 0
+            selecionado = (dt_btn == st.session_state.dia_escolhido_cal)
+            rotulo = f"{num_dia:02d} 🟢" if tem_aula else f"{num_dia:02d}"
+            if cols_sem[idx].button(
+                rotulo,
+                key=f"cal_m_{dt_btn}",
+                type="primary" if selecionado else "secondary",
+                use_container_width=True
+            ):
+                st.session_state.dia_escolhido_cal = dt_btn
+                st.rerun()
 
     dia_selecionado = st.session_state.dia_escolhido_cal
     st.markdown(f"#### 📅 {DIAS_SEMANA[dia_selecionado.weekday()]} ({dia_selecionado.strftime('%d/%m/%Y')})")
