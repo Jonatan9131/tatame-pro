@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import json
 import os
 import re
@@ -305,11 +306,20 @@ def headers_supabase(key, extra=None):
     return h
 
 def verificar_vencimentos_e_testes(dados):
-    """Bloqueia testes 24h expirados e marca como Pendente academias com pagamento vencido."""
+    """Bloqueia testes 24h, marca pendências, corrige link antigo e limpa registros com +90 dias."""
     alterou = False
     agora = datetime.now()
     hoje = date.today()
+    limite_90d = hoje - timedelta(days=90)
+
     for aid, ac in dados.get("academias", {}).items():
+        # 1. Corrige automaticamente qualquer link antigo do Streamlit para o domínio oficial
+        link_atual = str(ac.get("link_app", "")).strip()
+        if not link_atual or "streamlit.app" in link_atual:
+            ac["link_app"] = LINK_PADRAO_APP
+            alterou = True
+
+        # 2. Verifica testes 24h e vencimentos de mensalidade
         if ac.get("tipo_plano") == "Teste 24h" and ac.get("expira_em") and ac.get("status", "Ativa") == "Ativa":
             try:
                 dt_exp = datetime.fromisoformat(ac["expira_em"])
@@ -327,6 +337,22 @@ def verificar_vencimentos_e_testes(dados):
                     alterou = True
             except Exception:
                 pass
+
+    # 3. Limpeza automática de check-ins e aulas extras com mais de 90 dias (mantém graduações e totais dos alunos)
+    for chave_lista in ["checkins", "treinos"]:
+        lista_orig = dados.get(chave_lista, [])
+        lista_nova = []
+        for item in lista_orig:
+            try:
+                dt_item = datetime.strptime(item.get("data", ""), "%Y-%m-%d").date()
+                if dt_item >= limite_90d:
+                    lista_nova.append(item)
+                else:
+                    alterou = True
+            except Exception:
+                lista_nova.append(item)
+        dados[chave_lista] = lista_nova
+
     if alterou:
         salvar_dados(dados)
     return dados
@@ -646,23 +672,43 @@ def contar_presencas_periodo(usuario_id, acad_id, modo="semanal"):
                 pass
     return total
 
-# --- RECUPERAÇÃO AUTOMÁTICA DE LOGIN SALVO ---
+# --- RECUPERAÇÃO AUTOMÁTICA DE LOGIN SALVO (CELULAR + NAVEGADOR) ---
 if "usuario_logado" not in st.session_state:
     st.session_state.usuario_logado = None
 
+token_url = st.query_params.get("s", "")
+
 if st.session_state.usuario_logado is None:
-    try:
-        token_url = st.query_params.get("s", "")
-        if token_url:
-            if token_url == gerar_token_super_admin():
-                st.session_state.usuario_logado = "SUPER_ADMIN"
-            else:
-                for u in dados["usuarios"]:
-                    if gerar_token_sessao(u) == token_url:
-                        st.session_state.usuario_logado = u["id"]
-                        break
-    except Exception:
-        pass
+    if token_url:
+        if token_url == gerar_token_super_admin():
+            st.session_state.usuario_logado = "SUPER_ADMIN"
+        else:
+            for u in dados["usuarios"]:
+                if gerar_token_sessao(u) == token_url:
+                    st.session_state.usuario_logado = u["id"]
+                    break
+    elif st.session_state.pop("limpar_token_local", False):
+        components.html(
+            "<script>try{localStorage.removeItem('tatame_pro_token');}catch(e){}</script>",
+            height=0
+        )
+    else:
+        components.html("""
+        <script>
+        try {
+            const tk = localStorage.getItem('tatame_pro_token');
+            if (tk && !window.top.location.search.includes('s=')) {
+                const base = window.top.location.href.split('?')[0];
+                window.top.location.replace(base + '?s=' + encodeURIComponent(tk));
+            }
+        } catch(e) {}
+        </script>
+        """, height=0)
+elif token_url:
+    components.html(
+        f"<script>try{{localStorage.setItem('tatame_pro_token', '{token_url}');}}catch(e){{}}</script>",
+        height=0
+    )
 
 # ==========================================
 # PAINEL DO ADMINISTRADOR DO PROGRAMA
