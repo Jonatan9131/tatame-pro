@@ -730,6 +730,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
         if st.button("🚪 Sair", use_container_width=True):
             st.session_state.usuario_logado = None
             try:
+                st.session_state["limpar_token_local"] = True
                 st.query_params.clear()
             except Exception:
                 pass
@@ -1202,6 +1203,7 @@ if academia_atual.get("status", "Ativa") == "Bloqueada" or usuario.get("bloquead
     if st.button("Sair"):
         st.session_state.usuario_logado = None
         try:
+            st.session_state["limpar_token_local"] = True
             st.query_params.clear()
         except Exception:
             pass
@@ -1244,6 +1246,7 @@ with col_h2:
     if st.button("🚪 Sair", use_container_width=True):
         st.session_state.usuario_logado = None
         try:
+            st.session_state["limpar_token_local"] = True
             st.query_params.clear()
         except Exception:
             pass
