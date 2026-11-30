@@ -234,6 +234,7 @@ TURMAS_OPCOES = [
     "Infanto/Juvenil",
     "Juvenil",
     "Iniciante / Intermediário",
+    "Avançado",
     "Treino Livre",
     "No-Gi (Sem Kimono)"
 ]
@@ -1815,7 +1816,7 @@ with aba_agendar:
             col_av1, col_av2, col_av3 = st.columns(3)
             data_aula = col_av1.date_input("Data", value=date.today(), key="data_aula_extra")
             hora_aula = col_av2.text_input("Horário", value="10:00", key="hora_avulsa")
-            turma_aula = col_av3.selectbox("Turma", TURMAS_OPCOES, index=4, key="turma_avulsa")
+            turma_aula = col_av3.selectbox("Turma", TURMAS_OPCOES, index=5, key="turma_avulsa")
             if st.button("Adicionar Aula Extra"):
                 novo_id = max([t["id"] for t in dados["treinos"]], default=100) + 1
                 dados["treinos"].append({"id": novo_id, "academia_id": acad_id, "data": str(data_aula), "horario": hora_aula.strip(), "turma": turma_aula})
