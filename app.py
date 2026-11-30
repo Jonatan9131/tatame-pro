@@ -630,6 +630,88 @@ Este é um registro automático do sistema Tatame Pro.
 
 dados = carregar_dados()
 
+def _pascoa(ano):
+    a = ano % 19
+    b = ano // 100
+    c = ano % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    mes = (h + l - 7 * m + 114) // 31
+    dia = ((h + l - 7 * m + 114) % 31) + 1
+    return date(ano, mes, dia)
+
+def feriados_nacionais_brasil(ano):
+    """Feriados nacionais fixos e a Sexta-feira Santa."""
+    pascoa = _pascoa(ano)
+    feriados = {
+        date(ano, 1, 1),
+        pascoa - timedelta(days=2),
+        date(ano, 4, 21),
+        date(ano, 5, 1),
+        date(ano, 9, 7),
+        date(ano, 10, 12),
+        date(ano, 11, 2),
+        date(ano, 11, 15),
+        date(ano, 12, 25),
+    }
+    if ano >= 2024:
+        feriados.add(date(ano, 11, 20))
+    return feriados
+
+def _parse_data_marcada(valor):
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    if isinstance(valor, dict):
+        if valor.get("feriado") is False and valor.get("bloqueada") is False:
+            return None
+        valor = valor.get("data") or valor.get("dia") or ""
+    if not isinstance(valor, str):
+        return None
+    texto = valor.strip()[:10]
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(texto, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+def datas_marcadas_como_feriado(acad_id):
+    marcadas = set()
+    fontes = []
+    academias = dados.get("academias") or {}
+    if isinstance(academias, dict):
+        ac = academias.get(acad_id) or {}
+        for chave in ("feriados", "datas_bloqueadas", "datas_feriado"):
+            fontes.append(ac.get(chave) or [])
+    fontes.append(dados.get("feriados") or [])
+    fontes.append(dados.get("datas_bloqueadas") or [])
+    for lista in fontes:
+        if isinstance(lista, dict):
+            lista = list(lista.values())
+        if not isinstance(lista, list):
+            continue
+        for item in lista:
+            if isinstance(item, dict) and item.get("academia_id") not in (None, "", acad_id):
+                continue
+            data_item = _parse_data_marcada(item)
+            if data_item:
+                marcadas.add(data_item)
+    return marcadas
+
+def data_eh_feriado(data_obj, acad_id=None):
+    if data_obj in feriados_nacionais_brasil(data_obj.year):
+        return True
+    return bool(acad_id) and data_obj in datas_marcadas_como_feriado(acad_id)
+
 def obter_aulas_da_data(data_obj, acad_id):
     dia_sem = data_obj.weekday()
     data_str = str(data_obj)
@@ -1794,23 +1876,30 @@ with aba_agendar:
             if not grade_escola:
                 st.info("Nenhuma aula fixa cadastrada.")
             else:
+                grupos_grade = {i: [] for i in range(7)}
                 for g in sorted(grade_escola, key=lambda x: (x["dia_semana"], x["horario"])):
-                    col_ed1, col_ed2, col_ed3, col_ed4 = st.columns([1.4, 0.9, 1.8, 0.9])
-                    col_ed1.markdown(f"**{DIAS_CURTOS[g['dia_semana']]}**")
-                    novo_h = col_ed2.text_input("Hora", value=g["horario"], key=f"ed_h_{g['id']}", label_visibility="collapsed")
-                    idx_turma = TURMAS_OPCOES.index(g["turma"]) if g["turma"] in TURMAS_OPCOES else 0
-                    nova_t = col_ed3.selectbox("Turma", TURMAS_OPCOES, index=idx_turma, key=f"ed_t_{g['id']}", label_visibility="collapsed")
-                    with col_ed4:
-                        cb1, cb2 = st.columns(2)
-                        if cb1.button("💾", key=f"sv_g_{g['id']}"):
-                            g["horario"] = novo_h.strip()
-                            g["turma"] = nova_t
-                            salvar_dados(dados)
-                            st.rerun()
-                        if cb2.button("🗑️", key=f"dl_g_{g['id']}"):
-                            dados["grade_semanal"] = [item for item in dados["grade_semanal"] if item["id"] != g["id"]]
-                            salvar_dados(dados)
-                            st.rerun()
+                    grupos_grade.setdefault(g["dia_semana"], []).append(g)
+                dias_com_aula = [i for i in range(7) if grupos_grade.get(i)]
+                abas_grade = st.tabs([DIAS_CURTOS[i] for i in dias_com_aula])
+                for aba, dia_idx in zip(abas_grade, dias_com_aula):
+                    with aba:
+                        for g in grupos_grade[dia_idx]:
+                            col_ed1, col_ed2, col_ed3, col_ed4 = st.columns([1.4, 0.9, 1.8, 0.9])
+                            col_ed1.markdown(f"**{DIAS_CURTOS[g['dia_semana']]}**")
+                            novo_h = col_ed2.text_input("Hora", value=g["horario"], key=f"ed_h_{g['id']}", label_visibility="collapsed")
+                            idx_turma = TURMAS_OPCOES.index(g["turma"]) if g["turma"] in TURMAS_OPCOES else 0
+                            nova_t = col_ed3.selectbox("Turma", TURMAS_OPCOES, index=idx_turma, key=f"ed_t_{g['id']}", label_visibility="collapsed")
+                            with col_ed4:
+                                cb1, cb2 = st.columns(2)
+                                if cb1.button("💾", key=f"sv_g_{g['id']}"):
+                                    g["horario"] = novo_h.strip()
+                                    g["turma"] = nova_t
+                                    salvar_dados(dados)
+                                    st.rerun()
+                                if cb2.button("🗑️", key=f"dl_g_{g['id']}"):
+                                    dados["grade_semanal"] = [item for item in dados["grade_semanal"] if item["id"] != g["id"]]
+                                    salvar_dados(dados)
+                                    st.rerun()
 
         with st.expander("📌 Adicionar Aula Extra (Dia específico)"):
             col_av1, col_av2, col_av3 = st.columns(3)
@@ -1900,8 +1989,20 @@ with aba_agendar:
                     c_t1, c_t2 = st.columns([2.2, 1])
                     c_t1.markdown(f"**⏰ {t['horario']} — {t['turma']}**")
 
+                    try:
+                        data_aula_obj = datetime.strptime(t["data"], "%Y-%m-%d").date()
+                    except Exception:
+                        data_aula_obj = None
+                    grade_em_feriado = (
+                        t.get("origem") == "semanal"
+                        and data_aula_obj is not None
+                        and data_eh_feriado(data_aula_obj, acad_id)
+                    )
+
                     meu_checkin = next((c for c in dados["checkins"] if c.get("chave_unica") == t["chave_unica"] and c["usuario_id"] == usuario["id"]), None)
-                    if meu_checkin:
+                    if grade_em_feriado and not meu_checkin:
+                        c_t2.markdown("**Feriado**")
+                    elif meu_checkin:
                         if meu_checkin["status"] == "Pendente":
                             c_t2.markdown("<span class='status-pendente'>⏳ Pendente</span>", unsafe_allow_html=True)
                         elif meu_checkin["status"] == "Confirmado":
