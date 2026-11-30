@@ -1719,25 +1719,25 @@ with aba_evolucao:
 
     st.divider()
     if is_prof:
-        st.subheader("📜 Última Graduação por Aluno")
         ultimas_por_aluno = {}
         for idx_h, h in enumerate(dados["historico"]):
             if h.get("academia_id") == acad_id:
                 ultimas_por_aluno[h["usuario_id"]] = (idx_h, h)
-        
-        if not ultimas_por_aluno:
-            st.write("Nenhuma graduação registrada ainda.")
-        else:
-            for uid, (idx_real_h, h) in reversed(list(ultimas_por_aluno.items())):
-                aluno_info = next((u for u in alunos_lista if u["id"] == uid), None)
-                if aluno_info:
-                    with st.container(border=True):
-                        ch1, ch2 = st.columns([5, 1])
-                        ch1.markdown(f"**👤 {aluno_info['nome']}** — 🥋 {h['conquista']}<br><span style='font-size:13px; color:#94A3B8;'>📅 {h['data']}</span>", unsafe_allow_html=True)
-                        if ch2.button("🗑️", key=f"del_grad_{idx_real_h}", help="Excluir este registro de graduação"):
-                            dados["historico"].pop(idx_real_h)
-                            salvar_dados(dados)
-                            st.rerun()
+
+        with st.expander(f"📜 Última Graduação por Aluno ({len(ultimas_por_aluno)} — ver lista)"):
+            if not ultimas_por_aluno:
+                st.write("Nenhuma graduação registrada ainda.")
+            else:
+                for uid, (idx_real_h, h) in reversed(list(ultimas_por_aluno.items())):
+                    aluno_info = next((u for u in alunos_lista if u["id"] == uid), None)
+                    if aluno_info:
+                        with st.container(border=True):
+                            ch1, ch2 = st.columns([5, 1])
+                            ch1.markdown(f"**👤 {aluno_info['nome']}** — 🥋 {h['conquista']}<br><span style='font-size:13px; color:#94A3B8;'>📅 {h['data']}</span>", unsafe_allow_html=True)
+                            if ch2.button("🗑️", key=f"del_grad_{idx_real_h}", help="Excluir este registro de graduação"):
+                                dados["historico"].pop(idx_real_h)
+                                salvar_dados(dados)
+                                st.rerun()
     else:
         st.subheader("📜 Meu Histórico de Graduação")
         hist_filtrado = [h for h in dados["historico"] if h["usuario_id"] == usuario["id"]]
@@ -1823,45 +1823,83 @@ with aba_agendar:
                 salvar_dados(dados)
                 st.rerun()
 
-    if "dia_escolhido_cal" not in st.session_state:
-        st.session_state.dia_escolhido_cal = date.today()
+        por_dia = {i: [] for i in range(7)}
+        for g in sorted(grade_escola, key=lambda x: (x["dia_semana"], x["horario"])):
+            por_dia.setdefault(g["dia_semana"], []).append(g)
+        extras_prof = sorted(
+            [t for t in dados.get("treinos", []) if t.get("academia_id") == acad_id],
+            key=lambda x: (x["data"], x["horario"])
+        )
 
-    col_nav1, col_nav2, col_nav3 = st.columns([1, 2, 1])
-    if col_nav1.button("⬅️ Ant.", use_container_width=True):
-        st.session_state.dia_escolhido_cal -= timedelta(days=7)
-        st.rerun()
-    nova_data_picker = col_nav2.date_input("Data", value=st.session_state.dia_escolhido_cal, label_visibility="collapsed", key="data_picker_cal")
-    if nova_data_picker != st.session_state.dia_escolhido_cal:
-        st.session_state.dia_escolhido_cal = nova_data_picker
-        st.rerun()
-    if col_nav3.button("Próx. ➡️", use_container_width=True):
-        st.session_state.dia_escolhido_cal += timedelta(days=7)
-        st.rerun()
+        if not any(por_dia.values()) and not extras_prof:
+            st.info("Nenhuma aula cadastrada.")
+        else:
+            for dia_idx, nome_dia in enumerate(DIAS_SEMANA):
+                aulas_dia = por_dia.get(dia_idx, [])
+                if not aulas_dia:
+                    continue
+                with st.expander(nome_dia):
+                    for g in aulas_dia:
+                        with st.container(border=True):
+                            c_t1, c_t2 = st.columns([2.2, 1])
+                            c_t1.markdown(f"**⏰ {g['horario']} — {g['turma']}**")
+                            if c_t2.button("🗑️ Apagar", key=f"del_grade_{g['id']}", use_container_width=True):
+                                dados["grade_semanal"] = [item for item in dados["grade_semanal"] if item["id"] != g["id"]]
+                                salvar_dados(dados)
+                                st.rerun()
+            if extras_prof:
+                with st.expander("Aulas extras"):
+                    for t in extras_prof:
+                        try:
+                            data_fmt = datetime.strptime(t["data"], "%Y-%m-%d").strftime("%d/%m/%Y")
+                        except Exception:
+                            data_fmt = t["data"]
+                        with st.container(border=True):
+                            c_t1, c_t2 = st.columns([2.2, 1])
+                            c_t1.markdown(f"**{data_fmt} — ⏰ {t['horario']} — {t['turma']}**")
+                            if c_t2.button("🗑️ Apagar", key=f"del_extra_{t['id']}", use_container_width=True):
+                                dados["treinos"] = [tr for tr in dados["treinos"] if tr["id"] != t["id"]]
+                                salvar_dados(dados)
+                                st.rerun()
+    else:
+        if "dia_escolhido_cal" not in st.session_state:
+            st.session_state.dia_escolhido_cal = date.today()
 
-    inicio_semana = st.session_state.dia_escolhido_cal - timedelta(days=st.session_state.dia_escolhido_cal.weekday())
-    cols_dias = st.columns(7)
-    for i in range(7):
-        dia_atual = inicio_semana + timedelta(days=i)
-        tem_aula = len(obter_aulas_da_data(dia_atual, acad_id)) > 0
-        marcador = "🟢" if tem_aula else "⚪"
-        selecionado = (dia_atual == st.session_state.dia_escolhido_cal)
-        if cols_dias[i].button(f"{DIAS_CURTOS[i]} {dia_atual.day:02d}\n{marcador}", key=f"cal_btn_{dia_atual}", type="primary" if selecionado else "secondary", use_container_width=True):
-            st.session_state.dia_escolhido_cal = dia_atual
+        col_nav1, col_nav2, col_nav3 = st.columns([1, 2, 1])
+        if col_nav1.button("⬅️ Ant.", use_container_width=True):
+            st.session_state.dia_escolhido_cal -= timedelta(days=7)
+            st.rerun()
+        nova_data_picker = col_nav2.date_input("Data", value=st.session_state.dia_escolhido_cal, label_visibility="collapsed", key="data_picker_cal")
+        if nova_data_picker != st.session_state.dia_escolhido_cal:
+            st.session_state.dia_escolhido_cal = nova_data_picker
+            st.rerun()
+        if col_nav3.button("Próx. ➡️", use_container_width=True):
+            st.session_state.dia_escolhido_cal += timedelta(days=7)
             st.rerun()
 
-    dia_selecionado = st.session_state.dia_escolhido_cal
-    st.markdown(f"#### 📅 {DIAS_SEMANA[dia_selecionado.weekday()]} ({dia_selecionado.strftime('%d/%m/%Y')})")
-    treinos_do_dia = obter_aulas_da_data(dia_selecionado, acad_id)
+        inicio_semana = st.session_state.dia_escolhido_cal - timedelta(days=st.session_state.dia_escolhido_cal.weekday())
+        cols_dias = st.columns(7)
+        for i in range(7):
+            dia_atual = inicio_semana + timedelta(days=i)
+            tem_aula = len(obter_aulas_da_data(dia_atual, acad_id)) > 0
+            marcador = "🟢" if tem_aula else "⚪"
+            selecionado = (dia_atual == st.session_state.dia_escolhido_cal)
+            if cols_dias[i].button(f"{DIAS_CURTOS[i]} {dia_atual.day:02d}\n{marcador}", key=f"cal_btn_{dia_atual}", type="primary" if selecionado else "secondary", use_container_width=True):
+                st.session_state.dia_escolhido_cal = dia_atual
+                st.rerun()
 
-    if not treinos_do_dia:
-        st.info("Nenhuma aula cadastrada para este dia.")
-    else:
-        for t in treinos_do_dia:
-            with st.container(border=True):
-                c_t1, c_t2 = st.columns([2.2, 1])
-                c_t1.markdown(f"**⏰ {t['horario']} — {t['turma']}**")
-                
-                if not is_prof:
+        dia_selecionado = st.session_state.dia_escolhido_cal
+        st.markdown(f"#### 📅 {DIAS_SEMANA[dia_selecionado.weekday()]} ({dia_selecionado.strftime('%d/%m/%Y')})")
+        treinos_do_dia = obter_aulas_da_data(dia_selecionado, acad_id)
+
+        if not treinos_do_dia:
+            st.info("Nenhuma aula cadastrada para este dia.")
+        else:
+            for t in treinos_do_dia:
+                with st.container(border=True):
+                    c_t1, c_t2 = st.columns([2.2, 1])
+                    c_t1.markdown(f"**⏰ {t['horario']} — {t['turma']}**")
+
                     meu_checkin = next((c for c in dados["checkins"] if c.get("chave_unica") == t["chave_unica"] and c["usuario_id"] == usuario["id"]), None)
                     if meu_checkin:
                         if meu_checkin["status"] == "Pendente":
@@ -1880,59 +1918,52 @@ with aba_agendar:
                             })
                             salvar_dados(dados)
                             st.rerun()
-                else:
-                    if c_t2.button("🗑️ Apagar", key=f"del_view_{t['chave_unica']}", use_container_width=True):
-                        if t["origem"] == "semanal":
-                            dados["grade_semanal"] = [g for g in dados["grade_semanal"] if g["id"] != t["id_ref"]]
-                        else:
-                            dados["treinos"] = [tr for tr in dados["treinos"] if tr["id"] != t["id_ref"]]
-                        salvar_dados(dados)
-                        st.rerun()
 
-                lista_aula = [c for c in dados["checkins"] if c.get("chave_unica") == t["chave_unica"] and c.get("academia_id") == acad_id]
-                if lista_aula:
-                    st.markdown("<div style='font-size:13.5px; color:#94A3B8; margin-top:6px; font-weight:700;'>📋 Lista de Presença desta aula:</div>", unsafe_allow_html=True)
-                    for p in lista_aula:
-                        mini_av = html_mini_avatar_por_id(p["usuario_id"], p["usuario_nome"])
-                        if p["status"] == "Confirmado":
-                            tag_st = "<span class='status-confirmado'>✅ Aceito</span>"
-                        elif p["status"] == "Recusado":
-                            tag_st = "<span class='status-recusado'>❌ Recusado</span>"
-                        else:
-                            tag_st = "<span class='status-pendente'>⏳ Pendente</span>"
+                    lista_aula = [c for c in dados["checkins"] if c.get("chave_unica") == t["chave_unica"] and c.get("academia_id") == acad_id]
+                    if lista_aula:
+                        st.markdown("<div style='font-size:13.5px; color:#94A3B8; margin-top:6px; font-weight:700;'>📋 Lista de Presença desta aula:</div>", unsafe_allow_html=True)
+                        for p in lista_aula:
+                            mini_av = html_mini_avatar_por_id(p["usuario_id"], p["usuario_nome"])
+                            if p["status"] == "Confirmado":
+                                tag_st = "<span class='status-confirmado'>✅ Aceito</span>"
+                            elif p["status"] == "Recusado":
+                                tag_st = "<span class='status-recusado'>❌ Recusado</span>"
+                            else:
+                                tag_st = "<span class='status-pendente'>⏳ Pendente</span>"
 
-                        if pode_aprovar:
-                            cp1, cp2, cp3 = st.columns([2.8, 0.8, 0.8])
-                            cp1.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> &nbsp; {tag_st}</div></div>", unsafe_allow_html=True)
-                            if p["status"] != "Confirmado":
-                                if cp2.button("✅", key=f"aceitar_{p['id']}", help="Aceitar presença", use_container_width=True):
-                                    p["status"] = "Confirmado"
-                                    for u in dados["usuarios"]:
-                                        if u["id"] == p["usuario_id"]:
-                                            u["aulas_faixa"] += 1
-                                            u["aulas_grau"] = u.get("aulas_grau", 0) + 1
-                                            meta_u = u.get("meta_grau", 0)
-                                            if meta_u > 0 and u["aulas_grau"] >= meta_u:
-                                                if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
-                                                    dados["alertas_prof"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": datetime.now().strftime("%d/%m/%Y")})
-                                    salvar_dados(dados)
-                                    st.rerun()
-                            if p["status"] != "Recusado":
-                                if cp3.button("❌", key=f"recusar_{p['id']}", help="Recusar presença (faltou)", use_container_width=True):
-                                    estava_confirmado = (p["status"] == "Confirmado")
-                                    p["status"] = "Recusado"
-                                    if estava_confirmado:
+                            if pode_aprovar and t["data"] == str(date.today()):
+                                cp1, cp2, cp3 = st.columns([2.8, 0.8, 0.8])
+                                cp1.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> &nbsp; {tag_st}</div></div>", unsafe_allow_html=True)
+                                if p["status"] != "Confirmado":
+                                    if cp2.button("✅", key=f"aceitar_{p['id']}", help="Aceitar presença", use_container_width=True):
+                                        p["status"] = "Confirmado"
                                         for u in dados["usuarios"]:
                                             if u["id"] == p["usuario_id"]:
-                                                u["aulas_faixa"] = max(0, u["aulas_faixa"] - 1)
-                                                u["aulas_grau"] = max(0, u.get("aulas_grau", 0) - 1)
-                                    salvar_dados(dados)
-                                    st.rerun()
-                        else:
-                            st.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> — {tag_st}</div></div>", unsafe_allow_html=True)
+                                                u["aulas_faixa"] += 1
+                                                u["aulas_grau"] = u.get("aulas_grau", 0) + 1
+                                                meta_u = u.get("meta_grau", 0)
+                                                if meta_u > 0 and u["aulas_grau"] >= meta_u:
+                                                    if not any(a["usuario_id"] == u["id"] for a in dados["alertas_prof"]):
+                                                        dados["alertas_prof"].append({"usuario_id": u["id"], "academia_id": acad_id, "data": datetime.now().strftime("%d/%m/%Y")})
+                                        salvar_dados(dados)
+                                        st.rerun()
+                                if p["status"] != "Recusado":
+                                    if cp3.button("❌", key=f"recusar_{p['id']}", help="Recusar presença (faltou)", use_container_width=True):
+                                        estava_confirmado = (p["status"] == "Confirmado")
+                                        p["status"] = "Recusado"
+                                        if estava_confirmado:
+                                            for u in dados["usuarios"]:
+                                                if u["id"] == p["usuario_id"]:
+                                                    u["aulas_faixa"] = max(0, u["aulas_faixa"] - 1)
+                                                    u["aulas_grau"] = max(0, u.get("aulas_grau", 0) - 1)
+                                        salvar_dados(dados)
+                                        st.rerun()
+                            else:
+                                st.markdown(f"<div class='checkin-row'>{mini_av}<div><b>{p['usuario_nome']}</b> — {tag_st}</div></div>", unsafe_allow_html=True)
 
     if pode_aprovar:
-        pendentes_gerais = [c for c in dados["checkins"] if c["status"] == "Pendente" and c.get("academia_id") == acad_id]
+        hoje_aprovacao = str(date.today())
+        pendentes_gerais = [c for c in dados["checkins"] if c["status"] == "Pendente" and c.get("academia_id") == acad_id and c.get("data") == hoje_aprovacao]
         if pendentes_gerais:
             st.divider()
             st.subheader("⏳ Check-ins Aguardando Aprovação")
