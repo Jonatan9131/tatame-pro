@@ -1912,44 +1912,22 @@ with aba_agendar:
                 salvar_dados(dados)
                 st.rerun()
 
-        por_dia = {i: [] for i in range(7)}
-        for g in sorted(grade_escola, key=lambda x: (x["dia_semana"], x["horario"])):
-            por_dia.setdefault(g["dia_semana"], []).append(g)
         extras_prof = sorted(
             [t for t in dados.get("treinos", []) if t.get("academia_id") == acad_id],
             key=lambda x: (x["data"], x["horario"])
         )
-
-        if not any(por_dia.values()) and not extras_prof:
-            st.info("Nenhuma aula cadastrada.")
-        else:
-            for dia_idx, nome_dia in enumerate(DIAS_SEMANA):
-                aulas_dia = por_dia.get(dia_idx, [])
-                if not aulas_dia:
-                    continue
-                with st.expander(nome_dia):
-                    for g in aulas_dia:
-                        with st.container(border=True):
-                            c_t1, c_t2 = st.columns([2.2, 1])
-                            c_t1.markdown(f"**⏰ {g['horario']} — {g['turma']}**")
-                            if c_t2.button("🗑️ Apagar", key=f"del_grade_{g['id']}", use_container_width=True):
-                                dados["grade_semanal"] = [item for item in dados["grade_semanal"] if item["id"] != g["id"]]
-                                salvar_dados(dados)
-                                st.rerun()
-            if extras_prof:
-                with st.expander("Aulas extras"):
-                    for t in extras_prof:
-                        try:
-                            data_fmt = datetime.strptime(t["data"], "%Y-%m-%d").strftime("%d/%m/%Y")
-                        except Exception:
-                            data_fmt = t["data"]
-                        with st.container(border=True):
-                            c_t1, c_t2 = st.columns([2.2, 1])
-                            c_t1.markdown(f"**{data_fmt} — ⏰ {t['horario']} — {t['turma']}**")
-                            if c_t2.button("🗑️ Apagar", key=f"del_extra_{t['id']}", use_container_width=True):
-                                dados["treinos"] = [tr for tr in dados["treinos"] if tr["id"] != t["id"]]
-                                salvar_dados(dados)
-                                st.rerun()
+        for t in extras_prof:
+            try:
+                data_fmt = datetime.strptime(t["data"], "%Y-%m-%d").strftime("%d/%m/%Y")
+            except Exception:
+                data_fmt = t["data"]
+            with st.container(border=True):
+                c_t1, c_t2 = st.columns([2.2, 1])
+                c_t1.markdown(f"**{data_fmt} — ⏰ {t['horario']} — {t['turma']}**")
+                if c_t2.button("🗑️ Apagar", key=f"del_extra_{t['id']}", use_container_width=True):
+                    dados["treinos"] = [tr for tr in dados["treinos"] if tr["id"] != t["id"]]
+                    salvar_dados(dados)
+                    st.rerun()
     else:
         if "dia_escolhido_cal" not in st.session_state:
             st.session_state.dia_escolhido_cal = date.today()
