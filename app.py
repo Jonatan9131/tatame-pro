@@ -1684,6 +1684,33 @@ with aba_inicio:
                         salvar_dados(dados)
                         st.success(f"Cadastro de {u['nome']} atualizado!")
                         st.rerun()
+
+                    st.markdown("---")
+                    st.markdown("**🔑 Esqueceu a senha? Gerar nova senha para o aluno**")
+                    if st.button("🔄 Gerar Nova Senha Temporária", key=f"btn_reset_senha_{u['id']}", use_container_width=True):
+                        digitos = "".join(secrets.choice("0123456789") for _ in range(6))
+                        nova_senha_aluno = f"Bjj@{digitos}"
+                        u["senha"] = nova_senha_aluno
+                        u["senha_temporaria"] = True
+                        salvar_dados(dados)
+                        st.session_state[f"nova_senha_gerada_{u['id']}"] = nova_senha_aluno
+                        st.rerun()
+
+                    senha_exibir = st.session_state.get(f"nova_senha_gerada_{u['id']}", "")
+                    if senha_exibir:
+                        st.success(f"Nova senha gerada para **{u['nome']}**: **`{senha_exibir}`**")
+                        texto_wa_senha = (
+                            f"🥋 Olá, {u['nome']}! Sua senha do aplicativo Tatame Pro foi redefinida.\n\n"
+                            f"Acesse: {academia_atual.get('link_app', LINK_PADRAO_APP)}\n"
+                            f"CPF: {u.get('cpf', '')}\n"
+                            f"Nova senha temporária: {senha_exibir}\n"
+                            f"(Ao entrar, altere sua senha por segurança). Oss!"
+                        )
+                        link_wa_senha = f"https://wa.me/?text={quote(texto_wa_senha)}"
+                        st.markdown(
+                            f'<a href="{link_wa_senha}" target="_blank" class="wa-btn">📲 Enviar Nova Senha no WhatsApp</a>',
+                            unsafe_allow_html=True
+                        )
     else:
         if professor_principal:
             st.markdown(f"""
