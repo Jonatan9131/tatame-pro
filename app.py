@@ -1,6 +1,7 @@
 import streamlit as st
 import streamlit.components.v1 as components
 import json
+import copy
 import os
 import re
 import io
@@ -162,7 +163,7 @@ st.markdown(
 )
 
 # ==========================================
-# FUNÇÕES AUXILIARES E BANCO DE DADOS
+# FUNÇÕES AUXILIARES E BANCO DE DADOS (COM CACHE)
 # ==========================================
 def faixas_por_categoria(categoria):
     return FAIXAS_INFANTIS if categoria in CATEGORIAS_KIDS else FAIXAS_ADULTO
@@ -225,8 +226,6 @@ def renderizar_faixa_app(faixa, graus, subtitulo=""):
     return f"<div class='belt-box'>{svg}<div class='belt-label'>FAIXA {faixa.upper()} — {txt_grau}</div>{sub_html}</div>"
 
 def obter_credenciais_supabase():
-    if st.session_state.get("modo_local_isolado", False):
-        return "", ""
     url = os.environ.get("SUPABASE_URL", "").strip()
     key = os.environ.get("SUPABASE_KEY", "").strip()
     if not url or not key:
@@ -286,7 +285,6 @@ def verificar_vencimentos_e_testes(dados):
             except Exception:
                 pass
 
-    # Limpeza automática após 30 dias (mantém Ranking Mensal completo)
     for chave_lista in ["checkins", "treinos"]:
         lista_orig = dados.get(chave_lista, [])
         lista_nova = []
@@ -354,6 +352,19 @@ def criar_dados_iniciais():
         "historico": [], "mural": [], "notificacoes": [], "alertas_prof": []
     }
 
+@st.cache_data(ttl=15, show_spinner=False)
+def _buscar_dados_supabase_cached(url, key):
+    resp = requests.get(
+        f"{url}/rest/v1/tatame_db?chave=eq.principal&select=dados",
+        headers=headers_supabase(key),
+        timeout=10
+    )
+    if resp.status_code == 200:
+        linhas = resp.json()
+        if linhas and isinstance(linhas, list) and "dados" in linhas[0]:
+            return linhas[0]["dados"]
+    return None
+
 def salvar_dados(dados):
     url, key = obter_credenciais_supabase()
     if url and key:
@@ -364,6 +375,7 @@ def salvar_dados(dados):
                 json={"chave": "principal", "dados": dados},
                 timeout=12
             )
+            _buscar_dados_supabase_cached.clear()
             if resp.status_code in (200, 201, 204):
                 return
             else:
@@ -380,24 +392,18 @@ def carregar_dados():
     url, key = obter_credenciais_supabase()
     if url and key:
         try:
-            resp = requests.get(
-                f"{url}/rest/v1/tatame_db?chave=eq.principal&select=dados",
-                headers=headers_supabase(key),
-                timeout=12
-            )
-            if resp.status_code == 200:
-                linhas = resp.json()
-                if linhas and isinstance(linhas, list) and "dados" in linhas[0]:
-                    d = normalizar_estrutura(linhas[0]["dados"])
-                    return verificar_vencimentos_e_testes(d)
+            bruto = _buscar_dados_supabase_cached(url, key)
+            if bruto is not None:
+                d = normalizar_estrutura(copy.deepcopy(bruto))
+                return verificar_vencimentos_e_testes(d)
+            else:
+                if os.path.exists(DB_FILE):
+                    with open(DB_FILE, "r", encoding="utf-8") as f:
+                        iniciais = normalizar_estrutura(json.load(f))
                 else:
-                    if os.path.exists(DB_FILE):
-                        with open(DB_FILE, "r", encoding="utf-8") as f:
-                            iniciais = normalizar_estrutura(json.load(f))
-                    else:
-                        iniciais = criar_dados_iniciais()
-                    salvar_dados(iniciais)
-                    return iniciais
+                    iniciais = criar_dados_iniciais()
+                salvar_dados(iniciais)
+                return iniciais
         except Exception as e:
             st.warning(f"Aviso: modo local temporário ({e}).")
 
@@ -1000,12 +1006,6 @@ if st.session_state.usuario_logado is None:
                     st.query_params["s"] = gerar_token_sessao(novo_u)
                     st.query_params["tab"] = "inicio"
                     st.rerun()
-
-    with st.expander("🧪 Modo Teste Local (Sem mexer na nuvem)"):
-        modo_loc = st.checkbox("Usar apenas arquivo local `dados_tatame.json`", value=st.session_state.get("modo_local_isolado", False))
-        if modo_loc != st.session_state.get("modo_local_isolado", False):
-            st.session_state["modo_local_isolado"] = modo_loc
-            st.rerun()
     st.stop()
 
 # ==========================================
@@ -1107,7 +1107,6 @@ if tab_atual == "inicio":
             unsafe_allow_html=True
         )
 
-        # Aprovação de Presença (hoje por padrão, permite voltar até 14 dias)
         st.markdown("<div class='section-title'>Aprovação de Presença (até 14 dias atrás)</div>", unsafe_allow_html=True)
         if pendentes_anteriores:
             st.warning(f"⏳ Você tem **{len(pendentes_anteriores)} check-in(s) pendente(s)** em dias anteriores. Selecione a data abaixo para aprovar.")
@@ -1155,7 +1154,6 @@ if tab_atual == "inicio":
                         salvar_dados(dados)
                         st.rerun()
 
-        # NOVO: Histórico recolhido de quem o professor já aceitou ou recusou nessa data (sem poluir a tela)
         avaliados_data = [
             c for c in dados["checkins"]
             if c.get("academia_id") == acad_id and c.get("data") == str(data_aprov) and c.get("status") in ("Confirmado", "Recusado")
@@ -1307,7 +1305,6 @@ if tab_atual == "inicio":
         faltam = max(0, meta - feitas) if meta > 0 else 0
         pct = min(100, int((feitas / meta) * 100)) if meta > 0 else 0
 
-        # NOVO: Gráfico redondo de evolução na Home do Aluno
         c_g1, c_g2 = st.columns([1, 1.35])
         c_g1.markdown(
             f"<div style='display:flex;justify-content:center;align-items:center;height:100%;padding:6px 0;'>"
@@ -1455,7 +1452,6 @@ elif tab_atual == "agenda":
                         salvar_dados(dados)
                         st.rerun()
 
-                # NOVO: Ver amigos que marcaram check-in nesta aula (recolhido para não poluir)
                 amigos_aula = [
                     c for c in dados["checkins"]
                     if c.get("chave_unica") == t["chave_unica"] and c.get("academia_id") == acad_id and c.get("status") != "Recusado"
@@ -1472,7 +1468,6 @@ elif tab_atual == "agenda":
                                 unsafe_allow_html=True
                             )
 
-        # APROVAÇÃO DE PRESENÇA PARA ALUNO AUXILIAR (HOJE)
         if is_auxiliar:
             hoje_str_aux = str(date.today())
             pend_aux = [c for c in dados["checkins"] if c.get("academia_id") == acad_id and c.get("status") == "Pendente" and c.get("data") == hoje_str_aux]
@@ -1517,7 +1512,7 @@ elif tab_atual == "evolucao":
         if not alunos_ac:
             st.info("Nenhum aluno cadastrado ainda.")
         else:
-            busca_ev = st.text_input("🔍 Buscar aluno pelo nome", placeholder="Digite parte do nome...", key="busca_ev_prof").strip().lower()
+            busca_ev = st.text_input("🔍 Buscar aluno pelo nome", placeholder="Digite parte do nome e aperte Enter...", key="busca_ev_prof").strip().lower()
             alunos_ord = sorted(alunos_ac, key=lambda x: x["nome"].lower())
             alunos_filt = [a for a in alunos_ord if busca_ev in a["nome"].lower()] if busca_ev else alunos_ord
             if not alunos_filt:
@@ -1526,7 +1521,10 @@ elif tab_atual == "evolucao":
                 op_ev = {"-- Selecione um aluno --": None}
                 for al in alunos_filt:
                     op_ev[f"{al['nome']} — Faixa {al['faixa']} ({al['graus']}º)"] = al
-                sel_ev = st.selectbox("Escolher aluno:", list(op_ev.keys()), label_visibility="collapsed")
+                chaves_ev = list(op_ev.keys())
+                # Se digitou na busca, já seleciona automaticamente o primeiro resultado encontrado!
+                idx_padrao = 1 if (busca_ev and len(chaves_ev) > 1) else 0
+                sel_ev = st.selectbox("Escolher aluno:", chaves_ev, index=idx_padrao, label_visibility="collapsed")
                 al_alvo = op_ev[sel_ev]
                 if al_alvo:
                     st.markdown(
@@ -1612,7 +1610,6 @@ elif tab_atual == "perfil":
     st.markdown("<div class='section-title'>👤 Meu Perfil</div>", unsafe_allow_html=True)
     st.markdown(renderizar_faixa_app(usuario["faixa"], usuario["graus"], subtitulo=academia_atual["nome_escola"]), unsafe_allow_html=True)
 
-    # NOVO: Professor pode alterar seus próprios graus na Faixa Preta
     if is_prof:
         with st.expander("🥋 Meus Graus na Faixa Preta"):
             meus_g_prof = st.number_input("Graus na Faixa Preta", 0, 6, int(usuario.get("graus", 0)), key="prof_graus_perfil")
