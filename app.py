@@ -36,6 +36,31 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+# Trava definitiva contra o Tradutor Automático do Chrome (evita erro NotFoundError: removeChild)
+components.html(
+    """
+    <script>
+    try {
+        const doc = window.parent.document;
+        doc.documentElement.setAttribute('lang', 'pt-BR');
+        doc.documentElement.setAttribute('translate', 'no');
+        doc.documentElement.classList.add('notranslate');
+        if (doc.body) {
+            doc.body.setAttribute('translate', 'no');
+            doc.body.classList.add('notranslate');
+        }
+        if (!doc.querySelector('meta[name="google"][content="notranslate"]')) {
+            const meta = doc.createElement('meta');
+            meta.name = 'google';
+            meta.content = 'notranslate';
+            doc.head.appendChild(meta);
+        }
+    } catch (e) {}
+    </script>
+    """,
+    height=0
+)
+
 SUPER_ADMIN_LOGIN = os.environ.get("SUPER_ADMIN_CPF", "adminmaster").strip()
 SUPER_ADMIN_SENHA = os.environ.get("SUPER_ADMIN_SENHA", "Master@2026").strip()
 CODIGO_LIBERACAO_SAAS = os.environ.get("CODIGO_LIBERACAO_SAAS", "").strip().upper()
@@ -515,7 +540,7 @@ def renderizar_bottom_nav(itens, tab_ativa, token_atual):
         cls = "nav-item active" if tab_ativa == key_tab else "nav-item"
         href = f"?s={quote(token_atual)}&tab={key_tab}"
         links.append(f"<a href='{href}' target='_self' class='{cls}'><span class='nav-icon'>{icone}</span><span>{label}</span></a>")
-    st.markdown(f"<div class='bottom-nav'>{''.join(links)}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='bottom-nav notranslate' translate='no'>{''.join(links)}</div>", unsafe_allow_html=True)
 
 dados = carregar_dados()
 
@@ -1522,7 +1547,6 @@ elif tab_atual == "evolucao":
                 for al in alunos_filt:
                     op_ev[f"{al['nome']} — Faixa {al['faixa']} ({al['graus']}º)"] = al
                 chaves_ev = list(op_ev.keys())
-                # Se digitou na busca, já seleciona automaticamente o primeiro resultado encontrado!
                 idx_padrao = 1 if (busca_ev and len(chaves_ev) > 1) else 0
                 sel_ev = st.selectbox("Escolher aluno:", chaves_ev, index=idx_padrao, label_visibility="collapsed")
                 al_alvo = op_ev[sel_ev]
