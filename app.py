@@ -352,6 +352,10 @@ def normalizar_estrutura(dados):
     for c in dados["codigos_liberacao"]:
         c.setdefault("tipo", "Definitivo")
 
+    dados.setdefault("notificacoes_globais", [])
+    for ng in dados["notificacoes_globais"]:
+        ng.setdefault("lida_por", [])
+
     for lista_nome in ["usuarios", "grade_semanal", "treinos", "checkins", "historico", "mural", "notificacoes", "alertas_prof"]:
         dados.setdefault(lista_nome, [])
         for item in dados[lista_nome]:
@@ -372,8 +376,8 @@ def normalizar_estrutura(dados):
 
 def criar_dados_iniciais():
     return {
-        "academias": {}, "codigos_liberacao": [], "usuarios": [],
-        "grade_semanal": [], "treinos": [], "checkins": [],
+        "academias": {}, "codigos_liberacao": [], "notificacoes_globais": [],
+        "usuarios": [], "grade_semanal": [], "treinos": [], "checkins": [],
         "historico": [], "mural": [], "notificacoes": [], "alertas_prof": []
     }
 
@@ -728,7 +732,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
             st.query_params["s"] = tk_master
             st.query_params["tab"] = "academias"
             st.rerun()
-        if st.button("🔐 Suporte e Senhas de Professores", use_container_width=True):
+        if st.button("📢 Notificar Professores e Suporte", use_container_width=True):
             st.query_params["s"] = tk_master
             st.query_params["tab"] = "suporte"
             st.rerun()
@@ -785,7 +789,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
 
                 with st.container(border=True):
                     st.markdown(f"**🏛️ {ac['nome_escola']}** (`{aid}`) — {'🟢 Ativa' if status_ac == 'Ativa' else '🔒 Bloqueada'}")
-                    st.caption(f"Professor: {profs_ac[0]['nome'] if profs_ac else 'N/A'} • Alunos: {len(alunos_ac)} • Valor: {formatar_reais(valor_atual)}")
+                    st.caption(f"Professores: {len(profs_ac)} • Alunos: {len(alunos_ac)} • Valor: {formatar_reais(valor_atual)}")
 
                     b1, b2 = st.columns(2)
                     if status_ac == "Ativa":
@@ -910,6 +914,41 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                             st.rerun()
 
     elif tab_adm == "suporte":
+        # NOVO: Notificações globais para todos os professores
+        st.markdown("<div class='section-title'>📢 Enviar Notificação para Todos os Professores</div>", unsafe_allow_html=True)
+        with st.form("form_notif_global"):
+            ng_tit = st.text_input("Título do Aviso *", placeholder="Ex: Nova atualização no Tatame Pro!")
+            ng_msg = st.text_area("Mensagem *", placeholder="Descreva a novidade ou aviso importante...")
+            if st.form_submit_button("📣 Enviar para Todos os Professores", type="primary", use_container_width=True):
+                if not ng_tit.strip() or not ng_msg.strip():
+                    st.error("Preencha título e mensagem.")
+                else:
+                    ng_id = max([n.get("id", 0) for n in dados.get("notificacoes_globais", [])], default=0) + 1
+                    dados["notificacoes_globais"].append({
+                        "id": ng_id,
+                        "data": datetime.now().strftime("%d/%m/%Y %H:%M"),
+                        "titulo": ng_tit.strip(),
+                        "mensagem": ng_msg.strip(),
+                        "lida_por": []
+                    })
+                    salvar_dados(dados)
+                    st.success("Notificação enviada! Todos os professores verão ao abrir o app.")
+                    st.rerun()
+
+        notifs_env = dados.get("notificacoes_globais", [])
+        if notifs_env:
+            st.markdown("<div class='section-title'>📜 Notificações Enviadas</div>", unsafe_allow_html=True)
+            for idx_ng, ng in reversed(list(enumerate(notifs_env))):
+                with st.container(border=True):
+                    c_ng1, c_ng2 = st.columns([4, 1])
+                    lidos = len(ng.get("lida_por", []))
+                    c_ng1.markdown(f"**{ng['titulo']}**<br><span style='font-size:12px;color:#94A3B8;'>📅 {ng['data']} • 👁️ Lida por {lidos} professor(es)</span>", unsafe_allow_html=True)
+                    c_ng1.caption(ng["mensagem"])
+                    if c_ng2.button("🗑️", key=f"del_ng_{ng.get('id', idx_ng)}", help="Apagar notificação"):
+                        dados["notificacoes_globais"].pop(idx_ng)
+                        salvar_dados(dados)
+                        st.rerun()
+
         st.markdown("<div class='section-title'>🔐 Redefinir Senha de Professor</div>", unsafe_allow_html=True)
         profs_todos = [u for u in dados["usuarios"] if u["perfil"] == "Professor"]
         if not profs_todos:
@@ -932,7 +971,7 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
         ("inicio", "🏠", "Início"),
         ("academias", "🏛️", "Academias"),
         ("codigos", "🔑", "Códigos"),
-        ("suporte", "⚙️", "Suporte"),
+        ("suporte", "📢", "Avisos"),
     ], tab_adm, tk_master)
     st.stop()
 
@@ -1061,6 +1100,20 @@ st.markdown(
 
 if usuario.get("senha_temporaria", False):
     st.warning("🔐 Senha temporária ativa. Altere na aba **Perfil**.")
+
+# --- NOTIFICAÇÕES GLOBAIS DO ADMIN (APENAS PARA PROFESSORES) ---
+if is_prof:
+    notifs_nao_lidas = [
+        n for n in dados.get("notificacoes_globais", [])
+        if usuario["id"] not in n.get("lida_por", [])
+    ]
+    for ng in notifs_nao_lidas:
+        with st.container(border=True):
+            st.info(f"📢 **{ng['titulo']}**\n\n{ng['mensagem']}\n\n_Enviado em {ng['data']}_")
+            if st.button("✅ Ciente", key=f"ler_ng_{ng['id']}", type="primary", use_container_width=True):
+                ng.setdefault("lida_por", []).append(usuario["id"])
+                salvar_dados(dados)
+                st.rerun()
 
 # --- BANNER AUTOMÁTICO DE META CONCLUÍDA (PROFESSOR) ---
 if is_prof:
@@ -1673,8 +1726,54 @@ elif tab_atual == "perfil":
                     st.rerun()
 
     if is_prof:
-        with st.expander("🤝 Alunos Auxiliares (Até 2 alunos)"):
-            st.caption("Alunos escolhidos aqui podem aprovar ou recusar presenças de hoje na aba Agenda.")
+        # NOVO: Adicionar outros Professores Faixa Preta da academia
+        profs_escola = [u for u in dados["usuarios"] if u["perfil"] == "Professor" and u.get("academia_id") == acad_id]
+        with st.expander(f"🥋 Professores Faixa Preta ({len(profs_escola)})"):
+            st.caption("Libere acesso de Professor para outros faixas pretas da sua academia ajudarem na gestão, evolução e graduações.")
+            with st.form("form_novo_prof_equipe"):
+                np_nome = st.text_input("Nome Completo do Professor *")
+                np_cpf = st.text_input("CPF (login) *", placeholder="000.000.000-00")
+                np_email = st.text_input("E-mail (opcional)")
+                cp1, cp2 = st.columns(2)
+                np_graus = cp1.number_input("Graus na Preta", 0, 6, 0)
+                np_senha = cp2.text_input("Senha Temp. *", value="Tatame@2026")
+                if st.form_submit_button("➕ Liberar Acesso de Professor", type="primary", use_container_width=True):
+                    cpf_np = limpar_cpf(np_cpf)
+                    ok_s, msg_s = validar_senha_forte(np_senha.strip())
+                    if not np_nome.strip() or not cpf_np:
+                        st.error("Preencha Nome e CPF.")
+                    elif not ok_s:
+                        st.error(msg_s)
+                    elif any(limpar_cpf(u.get("cpf", "")) == cpf_np for u in dados["usuarios"]):
+                        st.error("Este CPF já está cadastrado no sistema.")
+                    else:
+                        np_id = max([u["id"] for u in dados["usuarios"]], default=0) + 1
+                        dados["usuarios"].append({
+                            "id": np_id, "academia_id": acad_id, "nome": np_nome.strip(), "cpf": cpf_np,
+                            "senha": np_senha.strip(), "senha_temporaria": True, "email": np_email.strip(),
+                            "perfil": "Professor", "faixa": "Preta", "graus": int(np_graus),
+                            "aulas_faixa": 0, "aulas_grau": 0, "meta_grau": 0, "aulas_mes": 0,
+                            "idade": 35, "categoria": "Adulto", "mensalidade": "Em dia", "dia_vencimento": 10,
+                            "foto_b64": "", "pode_aprovar_presenca": True, "bloqueado": False
+                        })
+                        salvar_dados(dados)
+                        st.success(f"Professor **{np_nome.strip()}** adicionado à equipe!")
+                        txt_wa_p = f"🥋 Oss, Prof. {np_nome.strip()}! Seu acesso de Professor na {academia_atual['nome_escola']} está liberado.\nAcesse: {academia_atual.get('link_app', LINK_PADRAO_APP)}\nCPF: {cpf_np}\nSenha temporária: {np_senha.strip()}"
+                        st.markdown(f"<a href='https://wa.me/?text={quote(txt_wa_p)}' target='_blank' class='wa-btn'>📲 Enviar Acesso no WhatsApp</a>", unsafe_allow_html=True)
+
+            st.markdown("**Professores ativos na academia:**")
+            for pr in profs_escola:
+                c_pr1, c_pr2 = st.columns([4, 1])
+                eu_tag = " *(Você)*" if pr["id"] == usuario["id"] else ""
+                c_pr1.write(f"• **{pr['nome']}**{eu_tag} — Preta ({pr.get('graus', 0)}º)")
+                if pr["id"] != usuario["id"]:
+                    if c_pr2.button("🗑️", key=f"del_prof_eq_{pr['id']}", help="Remover acesso deste professor"):
+                        excluir_usuario_individual(dados, pr["id"])
+                        salvar_dados(dados)
+                        st.rerun()
+
+        with st.expander("🤝 Alunos Auxiliares (Outras Faixas — Até 2 alunos)"):
+            st.caption("Alunos escolhidos aqui podem apenas aprovar ou recusar presenças de hoje na aba Agenda.")
             alunos_aux_list = [u for u in dados["usuarios"] if u["perfil"] == "Aluno" and u.get("academia_id") == acad_id]
             if not alunos_aux_list:
                 st.info("Cadastre alunos primeiro.")
