@@ -133,8 +133,12 @@ st.markdown(
     ".app-header{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 14px 2px;}"
     ".app-title{font-size:22px;font-weight:900;letter-spacing:0.01em;color:#FFFFFF;display:flex;align-items:center;gap:8px;}"
     ".app-title span.red{color:#EF4444;}"
-    ".app-avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #EF4444;flex-shrink:0;}"
-    ".app-avatar-ph{width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#DC2626,#991B1B);color:#FFF;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;border:2px solid #F87171;flex-shrink:0;}"
+    ".app-avatar{width:58px;height:58px;border-radius:50%;object-fit:cover;border:2.5px solid #EF4444;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,0.45);}"
+    ".app-avatar-ph{width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#DC2626,#991B1B);color:#FFF;font-weight:800;font-size:19px;display:flex;align-items:center;justify-content:center;border:2.5px solid #F87171;flex-shrink:0;box-shadow:0 4px 12px rgba(0,0,0,0.45);}"
+    ".profile-hero{display:flex;flex-direction:column;align-items:center;margin:4px 0 14px 0;}"
+    ".profile-avatar-lg{width:92px;height:92px;border-radius:50%;object-fit:cover;border:3px solid #EF4444;box-shadow:0 6px 18px rgba(0,0,0,0.55);margin-bottom:8px;}"
+    ".profile-avatar-lg-ph{width:92px;height:92px;border-radius:50%;background:linear-gradient(135deg,#DC2626,#991B1B);color:#FFF;font-weight:900;font-size:30px;display:flex;align-items:center;justify-content:center;border:3px solid #F87171;box-shadow:0 6px 18px rgba(0,0,0,0.55);margin-bottom:8px;}"
+    ".profile-name-lg{font-size:18px;font-weight:800;color:#FFFFFF;}"
     ".app-greeting{font-size:21px;font-weight:800;color:#FFFFFF;margin:2px 0 12px 0;}"
     ".section-title{font-size:15px;font-weight:700;color:#E2E8F0;margin:14px 0 8px 0;letter-spacing:0.01em;}"
     ".kpi-grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px;}"
@@ -511,9 +515,9 @@ def processar_foto_upload(uploaded_file):
             w, h = img.size
             lado = min(w, h)
             img = img.crop(((w - lado) // 2, (h - lado) // 2, (w + lado) // 2, (h + lado) // 2))
-            img = img.resize((180, 180))
+            img = img.resize((220, 220))
             buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=82)
+            img.save(buf, format="JPEG", quality=85)
             return f"data:image/jpeg;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
         except Exception:
             pass
@@ -830,26 +834,33 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                             st.rerun()
 
                     grade_ac = [g for g in dados.get("grade_semanal", []) if g.get("academia_id") == aid]
-                    with st.expander(f"🗓️ Grade de Aulas ({len(grade_ac)})"):
-                        dias_adm = st.multiselect("Dias:", DIAS_SEMANA, default=["Segunda-feira", "Quarta-feira", "Sexta-feira"], key=f"ad_d_{aid}")
+                    with st.expander(f"🗓️ Grade de Aulas ({len(grade_ac)} no total)"):
+                        dia_adm_sel = st.selectbox("1. Escolha o dia da semana:", DIAS_SEMANA, key=f"ad_d_{aid}")
+                        d_idx_adm = DIAS_SEMANA.index(dia_adm_sel)
                         c_g1, c_g2 = st.columns(2)
-                        h_adm = c_g1.text_input("Horário", value="19:30", key=f"ad_h_{aid}")
+                        h_adm = c_g1.text_input("Horário (ex: 19:30)", value="19:30", key=f"ad_h_{aid}")
                         t_adm = c_g2.selectbox("Turma", TURMAS_OPCOES, key=f"ad_t_{aid}")
-                        if st.button("➕ Salvar Horários", key=f"ad_add_{aid}", type="primary", use_container_width=True):
-                            for d_nome in dias_adm:
-                                d_idx = DIAS_SEMANA.index(d_nome)
-                                if not any(g["dia_semana"] == d_idx and g["horario"] == h_adm.strip() and g["turma"] == t_adm for g in grade_ac):
-                                    novo_gid = max([g["id"] for g in dados["grade_semanal"]], default=0) + 1
-                                    dados["grade_semanal"].append({"id": novo_gid, "academia_id": aid, "dia_semana": d_idx, "horario": h_adm.strip(), "turma": t_adm})
-                            salvar_dados(dados)
-                            st.rerun()
-                        for g_it in sorted(grade_ac, key=lambda x: (x["dia_semana"], x["horario"])):
-                            cg1, cg2 = st.columns([4, 1])
-                            cg1.write(f"• {DIAS_CURTOS[g_it['dia_semana']]} {g_it['horario']} — {g_it['turma']}")
-                            if cg2.button("🗑️", key=f"ad_dg_{aid}_{g_it['id']}"):
-                                dados["grade_semanal"] = [it for it in dados["grade_semanal"] if it["id"] != g_it["id"]]
+                        if st.button(f"➕ Adicionar em {dia_adm_sel}", key=f"ad_add_{aid}", type="primary", use_container_width=True):
+                            if not any(g["dia_semana"] == d_idx_adm and g["horario"] == h_adm.strip() and g["turma"] == t_adm for g in grade_ac):
+                                novo_gid = max([g["id"] for g in dados["grade_semanal"]], default=0) + 1
+                                dados["grade_semanal"].append({"id": novo_gid, "academia_id": aid, "dia_semana": d_idx_adm, "horario": h_adm.strip(), "turma": t_adm})
                                 salvar_dados(dados)
                                 st.rerun()
+                            else:
+                                st.info("Este horário já está cadastrado neste dia.")
+
+                        aulas_dia_adm = sorted([g for g in grade_ac if g["dia_semana"] == d_idx_adm], key=lambda x: x["horario"])
+                        st.markdown(f"**Aulas de {dia_adm_sel}:**")
+                        if not aulas_dia_adm:
+                            st.caption("Nenhuma aula cadastrada para este dia.")
+                        else:
+                            for g_it in aulas_dia_adm:
+                                cg1, cg2 = st.columns([4, 1])
+                                cg1.write(f"• **{g_it['horario']}** — {g_it['turma']}")
+                                if cg2.button("🗑️", key=f"ad_dg_{aid}_{g_it['id']}"):
+                                    dados["grade_semanal"] = [it for it in dados["grade_semanal"] if it["id"] != g_it["id"]]
+                                    salvar_dados(dados)
+                                    st.rerun()
 
                     with st.expander("➕ Cadastrar Aluno (Deixar pronto p/ o Professor)"):
                         adm_cat = st.selectbox("Categoria *", CATEGORIAS_OPCOES, index=3, key=f"adm_cat_{aid}")
@@ -914,7 +925,6 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
                             st.rerun()
 
     elif tab_adm == "suporte":
-        # NOVO: Notificações globais para todos os professores
         st.markdown("<div class='section-title'>📢 Enviar Notificação para Todos os Professores</div>", unsafe_allow_html=True)
         with st.form("form_notif_global"):
             ng_tit = st.text_input("Título do Aviso *", placeholder="Ex: Nova atualização no Tatame Pro!")
@@ -1429,28 +1439,36 @@ if tab_atual == "inicio":
 # ==========================================
 elif tab_atual == "agenda":
     if is_prof:
-        st.markdown("<div class='section-title'>🗓️ Grade Fixa da Academia</div>", unsafe_allow_html=True)
+        st.markdown("<div class='section-title'>🗓️ Grade Fixa da Academia (Dia por Dia)</div>", unsafe_allow_html=True)
         grade_escola = [g for g in dados.get("grade_semanal", []) if g.get("academia_id") == acad_id]
+
         with st.container(border=True):
-            dias_sel = st.multiselect("Dias da semana:", DIAS_SEMANA, default=["Segunda-feira", "Quarta-feira", "Sexta-feira"])
+            dia_prof_sel = st.selectbox("1. Escolha o dia da semana:", DIAS_SEMANA, key="prof_dia_grade")
+            d_idx_prof = DIAS_SEMANA.index(dia_prof_sel)
             c1, c2 = st.columns(2)
-            h_sem = c1.text_input("Horário", value="19:30")
-            t_sem = c2.selectbox("Turma", TURMAS_OPCOES)
-            if st.button("💾 Adicionar na Grade", type="primary", use_container_width=True):
-                for d_n in dias_sel:
-                    d_i = DIAS_SEMANA.index(d_n)
-                    if not any(g["dia_semana"] == d_i and g["horario"] == h_sem.strip() and g["turma"] == t_sem for g in grade_escola):
-                        ngid = max([g["id"] for g in dados["grade_semanal"]], default=0) + 1
-                        dados["grade_semanal"].append({"id": ngid, "academia_id": acad_id, "dia_semana": d_i, "horario": h_sem.strip(), "turma": t_sem})
-                salvar_dados(dados)
-                st.rerun()
-        for g in sorted(grade_escola, key=lambda x: (x["dia_semana"], x["horario"])):
-            c1, c2 = st.columns([4, 1])
-            c1.markdown(f"<div class='gym-card'><b>{DIAS_CURTOS[g['dia_semana']]} • {g['horario']}</b> — {g['turma']}</div>", unsafe_allow_html=True)
-            if c2.button("🗑️", key=f"dg_{g['id']}"):
-                dados["grade_semanal"] = [it for it in dados["grade_semanal"] if it["id"] != g["id"]]
-                salvar_dados(dados)
-                st.rerun()
+            h_sem = c1.text_input("2. Horário (ex: 19:30)", value="19:30", key="prof_hora_grade")
+            t_sem = c2.selectbox("3. Turma", TURMAS_OPCOES, key="prof_turma_grade")
+            if st.button(f"➕ Adicionar Aula em {dia_prof_sel}", type="primary", use_container_width=True):
+                if not any(g["dia_semana"] == d_idx_prof and g["horario"] == h_sem.strip() and g["turma"] == t_sem for g in grade_escola):
+                    ngid = max([g["id"] for g in dados["grade_semanal"]], default=0) + 1
+                    dados["grade_semanal"].append({"id": ngid, "academia_id": acad_id, "dia_semana": d_idx_prof, "horario": h_sem.strip(), "turma": t_sem})
+                    salvar_dados(dados)
+                    st.rerun()
+                else:
+                    st.info("Este horário já está cadastrado neste dia.")
+
+        aulas_deste_dia = sorted([g for g in grade_escola if g["dia_semana"] == d_idx_prof], key=lambda x: x["horario"])
+        st.markdown(f"<div class='section-title'>📋 Aulas de {dia_prof_sel} ({len(aulas_deste_dia)})</div>", unsafe_allow_html=True)
+        if not aulas_deste_dia:
+            st.markdown(f"<div class='gym-card' style='color:#94A3B8;text-align:center;'>Nenhuma aula cadastrada para {dia_prof_sel}.</div>", unsafe_allow_html=True)
+        else:
+            for g in aulas_deste_dia:
+                c1, c2 = st.columns([4, 1])
+                c1.markdown(f"<div class='gym-card'><b>⏰ {g['horario']}</b> — {g['turma']}</div>", unsafe_allow_html=True)
+                if c2.button("🗑️", key=f"dg_{g['id']}"):
+                    dados["grade_semanal"] = [it for it in dados["grade_semanal"] if it["id"] != g["id"]]
+                    salvar_dados(dados)
+                    st.rerun()
 
         st.markdown("<div class='section-title'>📌 Aulas Extras (Data Específica)</div>", unsafe_allow_html=True)
         with st.expander("➕ Adicionar Aula Extra"):
@@ -1685,6 +1703,8 @@ elif tab_atual == "evolucao":
 # ==========================================
 elif tab_atual == "perfil":
     st.markdown("<div class='section-title'>👤 Meu Perfil</div>", unsafe_allow_html=True)
+    av_lg = html_avatar(usuario, "profile-avatar-lg", "profile-avatar-lg-ph")
+    st.markdown(f"<div class='profile-hero'>{av_lg}<div class='profile-name-lg'>{usuario['nome']}</div></div>", unsafe_allow_html=True)
     st.markdown(renderizar_faixa_app(usuario["faixa"], usuario["graus"], subtitulo=academia_atual["nome_escola"]), unsafe_allow_html=True)
 
     if is_prof:
@@ -1726,7 +1746,6 @@ elif tab_atual == "perfil":
                     st.rerun()
 
     if is_prof:
-        # NOVO: Adicionar outros Professores Faixa Preta da academia
         profs_escola = [u for u in dados["usuarios"] if u["perfil"] == "Professor" and u.get("academia_id") == acad_id]
         with st.expander(f"🥋 Professores Faixa Preta ({len(profs_escola)})"):
             st.caption("Libere acesso de Professor para outros faixas pretas da sua academia ajudarem na gestão, evolução e graduações.")
