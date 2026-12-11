@@ -793,7 +793,8 @@ if st.session_state.usuario_logado == "SUPER_ADMIN":
 
                 with st.container(border=True):
                     st.markdown(f"**🏛️ {ac['nome_escola']}** (`{aid}`) — {'🟢 Ativa' if status_ac == 'Ativa' else '🔒 Bloqueada'}")
-                    st.caption(f"Professores: {len(profs_ac)} • Alunos: {len(alunos_ac)} • Valor: {formatar_reais(valor_atual)}")
+                    nomes_profs = ", ".join(p["nome"] for p in profs_ac) if profs_ac else "Sem professor"
+                    st.caption(f"Prof.: {nomes_profs} • Alunos: {len(alunos_ac)} • Valor: {formatar_reais(valor_atual)}")
 
                     b1, b2 = st.columns(2)
                     if status_ac == "Ativa":
@@ -1376,7 +1377,6 @@ if tab_atual == "inicio":
                         txt_w = f"🥋 Olá {u['nome']}! Nova senha Tatame Pro: {nova_s} (CPF: {u.get('cpf','')})"
                         st.markdown(f"<a href='https://wa.me/?text={quote(txt_w)}' target='_blank' class='wa-btn'>📲 Enviar Senha no WhatsApp</a>", unsafe_allow_html=True)
 
-                    # NOVO: Excluir aluno com cadeado de segurança
                     st.markdown("---")
                     destravar_al = st.checkbox(f"🔓 Destravar exclusão de {u['nome']}", key=f"lock_del_al_{u['id']}")
                     if destravar_al:
