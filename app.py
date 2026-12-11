@@ -1100,10 +1100,11 @@ pode_aprovar = is_prof or is_auxiliar
 tab_atual = tab_url if tab_url in ("inicio", "agenda", "evolucao", "perfil") else "inicio"
 
 titulo_topo = "Painel do Professor 🥋" if is_prof else "TATAME <span class='red'>PRO</span>"
+avatar_topo_html = "" if tab_atual == "perfil" else html_avatar(usuario)
 st.markdown(
     f"<div class='app-header'>"
     f"<div class='app-title'>{titulo_topo}</div>"
-    f"{html_avatar(usuario)}"
+    f"{avatar_topo_html}"
     f"</div>",
     unsafe_allow_html=True
 )
@@ -1374,6 +1375,16 @@ if tab_atual == "inicio":
                         st.success(f"Nova senha: **`{nova_s}`**")
                         txt_w = f"🥋 Olá {u['nome']}! Nova senha Tatame Pro: {nova_s} (CPF: {u.get('cpf','')})"
                         st.markdown(f"<a href='https://wa.me/?text={quote(txt_w)}' target='_blank' class='wa-btn'>📲 Enviar Senha no WhatsApp</a>", unsafe_allow_html=True)
+
+                    # NOVO: Excluir aluno com cadeado de segurança
+                    st.markdown("---")
+                    destravar_al = st.checkbox(f"🔓 Destravar exclusão de {u['nome']}", key=f"lock_del_al_{u['id']}")
+                    if destravar_al:
+                        if st.button("🗑️ Excluir Cadastro do Aluno", type="primary", use_container_width=True, key=f"btn_del_al_{u['id']}"):
+                            excluir_usuario_individual(dados, u["id"])
+                            salvar_dados(dados)
+                            st.success(f"Cadastro de {u['nome']} excluído.")
+                            st.rerun()
 
     else:
         primeiro_nome = usuario["nome"].split()[0]
